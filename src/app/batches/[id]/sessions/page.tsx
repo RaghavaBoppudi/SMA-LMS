@@ -4,6 +4,7 @@ import { BatchHeader } from "@/components/BatchHeader";
 import type { SessionRow } from "@/components/NextSession";
 import { loadBatch } from "@/lib/batch";
 import { describeSession, todayIST } from "@/lib/schedule";
+import { SessionCalendar } from "@/components/SessionCalendar";
 import { addSession, generateSessions, updateSession } from "@/app/batches/session-actions";
 
 export default async function SessionsPage({
@@ -11,7 +12,7 @@ export default async function SessionsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; notice?: string; edit?: string; past?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; edit?: string; past?: string; view?: string; month?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -27,6 +28,8 @@ export default async function SessionsPage({
   const upcoming = sessions.filter((s) => s.date >= today);
   const past = sessions.filter((s) => s.date < today).reverse();
   const shown = sp.past ? past : upcoming;
+  const calendar = sp.view === "calendar";
+  const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : (upcoming[0]?.date ?? today).slice(0, 7);
 
   return (
     <Shell profile={profile}>
@@ -48,10 +51,23 @@ export default async function SessionsPage({
         </div>
       )}
 
-      <div className="mb-3 flex gap-3 text-sm">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        {calendar ? <span /> : <div className="flex gap-3 text-sm">
         <Link href={`/batches/${id}/sessions`} className={!sp.past ? "font-medium text-brand-600 dark:text-brand-500" : "text-zinc-500"}>Upcoming ({upcoming.length})</Link>
         <Link href={`/batches/${id}/sessions?past=1`} className={sp.past ? "font-medium text-brand-600 dark:text-brand-500" : "text-zinc-500"}>Past ({past.length})</Link>
+      </div>}
+        <div className="flex gap-1 rounded-xl bg-zinc-100 p-1 text-sm dark:bg-zinc-800">
+          {[["list", "List"], ["calendar", "Calendar"]].map(([k, l]) => (
+            <Link key={k} href={k === "list" ? `/batches/${id}/sessions` : `?view=calendar`}
+              className={`rounded-lg px-3 py-1 ${(calendar ? "calendar" : "list") === k ? "bg-white font-medium shadow-sm dark:bg-zinc-900" : "text-zinc-500"}`}>{l}</Link>
+          ))}
+        </div>
       </div>
+
+      {calendar ? (
+        <SessionCalendar sessions={sessions} month={month} baseHref="?view=calendar" timeZone={profile.time_zone}
+          sessionHref={manages ? (s) => `/batches/${id}/sessions/${s.id}` : undefined} />
+      ) : (
 
       <div className="card overflow-x-auto">
         {shown.length === 0 ? (
@@ -108,6 +124,7 @@ export default async function SessionsPage({
           </table>
         )}
       </div>
+      )}
     </Shell>
   );
 }

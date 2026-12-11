@@ -45,7 +45,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
             <Link href={`/batches/${id}/assignments/${aid}/edit`} className="btn-secondary">Edit</Link>
             <form action={deleteAssignment}>
               <input type="hidden" name="batch_id" value={id} /><input type="hidden" name="assignment_id" value={aid} />
-              <button className="btn-danger py-2">Delete</button>
+              <button className="btn-danger py-2" data-confirm="Delete this assignment and all its submissions? This can't be undone.">Delete</button>
             </form>
           </div>
         )}
@@ -140,7 +140,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
           <div key={st.id} id={sub ? `s-${sub.id}` : undefined} className="card">
             <div className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{st.name ?? st.email}</p>
+                <Link href={`/batches/${id}/students/${st.id}`} className="font-medium hover:underline">{st.name ?? st.email}</Link>
                 <p className="muted text-xs">{st.email}</p>
               </div>
               {sub ? (

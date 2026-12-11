@@ -49,7 +49,7 @@ export function Shell({ profile, children }: { profile: Profile; children: React
           </nav>
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
-            <Link href="/signup" className="flex items-center gap-2 rounded-xl px-2 py-1 transition hover:bg-zinc-100 dark:hover:bg-zinc-800" title="Your profile">
+            <Link href="/profile" className="flex items-center gap-2 rounded-xl px-2 py-1 transition hover:bg-zinc-100 dark:hover:bg-zinc-800" title="Your profile">
               <span className="grid size-8 place-items-center rounded-full bg-zinc-200 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{initials(profile)}</span>
               <span className="hidden text-left leading-tight sm:block">
                 <span className="block text-sm font-medium">{profile.name ?? profile.email}</span>
@@ -91,6 +91,10 @@ const STATUS_COLORS: Record<string, string> = {
   missing: "bg-red-50 text-red-700 ring-1 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300",
   pending: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
   active: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300",
+  present: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300",
+  partial: "bg-amber-50 text-amber-800 ring-1 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300",
+  absent: "bg-red-50 text-red-700 ring-1 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300",
+  excused: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
   inactive: "bg-red-50 text-red-700 ring-1 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300",
 };
 

@@ -55,3 +55,13 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zi
   input[type="checkbox"] { @apply size-4 rounded accent-brand-600; }
   input[type="file"] { @apply text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100 dark:file:bg-zinc-800 dark:file:text-zinc-100; }
 }
+
+/* Submitting state (FormEnhancer) */
+form[data-pending] button:not([type="button"]) { @apply pointer-events-none opacity-60; }
+button[data-submitting]::before {
+  content: "";
+  @apply inline-block size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent;
+}
+
+/* Skeletons */
+.skeleton { @apply animate-pulse rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70; }

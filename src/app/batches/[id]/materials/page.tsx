@@ -58,7 +58,7 @@ export default async function MaterialsPage({
                       <form action={deleteMaterial}>
                         <input type="hidden" name="batch_id" value={id} />
                         <input type="hidden" name="material_id" value={m.id} />
-                        <button className="text-sm text-zinc-500 hover:underline">Remove</button>
+                        <button className="btn-ghost" data-confirm="Remove this item from the batch? (The Drive file itself is kept.)">Remove</button>
                       </form>
                     )}
                   </li>

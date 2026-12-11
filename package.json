@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "dev-login": "node --env-file=.env.local scripts/dev-login.mjs",
-    "backup": "node --env-file=.env.local scripts/backup.mjs"
+    "backup": "node --env-file=.env.local scripts/backup.mjs",
+    "demo:seed": "node --env-file=.env.local scripts/demo-seed.mjs",
+    "demo:clear": "node --env-file=.env.local scripts/demo-clear.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "latest",

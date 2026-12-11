@@ -36,7 +36,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <p className="muted">Connected as <strong>{drive.email ?? "Google account"}</strong>. Each batch gets a folder (Notes, Recordings, Assignments) inside “SMATech LMS”, shared automatically with approved students.</p>
               <div className="flex gap-2">
                 <a href="/api/google/connect" className="btn-secondary">Reconnect</a>
-                <form action={disconnectDriveAction}><button className="btn-danger">Disconnect</button></form>
+                <form action={disconnectDriveAction}><button className="btn-danger" data-confirm="Disconnect Google Drive? Uploads and auto-sharing stop until you reconnect.">Disconnect</button></form>
               </div>
             </>
           ) : driveClientConfigured() ? (

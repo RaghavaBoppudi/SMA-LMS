@@ -35,7 +35,7 @@ export default async function TracksPage({ searchParams }: { searchParams: Promi
                         <input type="hidden" name="track_id" value={t.id} />
                         <input type="hidden" name="mentor_id" value={m!.id} />
                         <input type="hidden" name="op" value="remove" />
-                        <button className="text-zinc-500 hover:underline">Remove</button>
+                        <button className="btn-ghost" data-confirm="Remove this mentor from the track?">Remove</button>
                       </form>
                     </li>
                   ))}

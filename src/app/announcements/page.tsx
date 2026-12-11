@@ -35,7 +35,7 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
                 canPost && (profile.role === "admin" || a.author_id === profile.id) ? (
                   <form action={deleteAnnouncement}>
                     <input type="hidden" name="id" value={a.id} />
-                    <button className="btn-ghost text-xs" title="Delete">✕</button>
+                    <button className="btn-ghost text-xs" title="Delete" data-confirm="Delete this announcement?">✕</button>
                   </form>
                 ) : null
               }
