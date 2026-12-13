@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:db": "node supabase/tests/run.mjs && node supabase/tests/build-apply.mjs && node supabase/tests/upgrade.mjs"
+    "test:db": "node supabase/tests/run.mjs && node supabase/tests/build-apply.mjs && node supabase/tests/upgrade.mjs",
+    "test:live": "node --env-file=.env.local supabase/tests/live-smoke.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "latest",

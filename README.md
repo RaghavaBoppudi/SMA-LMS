@@ -1,97 +1,94 @@
-# SMATech LMS
+# SMELearn
 
-Next.js 16 + Supabase (Postgres, auth, row-level security). Google Drive, Zoom and the nightly Git backup are built in but stay as placeholders until their keys are added. The app runs fine without them.
+SMATech's learning portal. Built with Next.js 16 and Supabase (Postgres, Google
+sign-in, row-level security and Storage). The frontend and the backend live in
+this one app:
 
-## Run it on your machine
+- `src/app` holds the pages. API routes are in `src/app/api` and `src/app/auth`.
+- `src/lib/actions.ts` holds every write (Server Actions). Each calls one guarded Postgres function.
+- `src/lib/queries.ts` holds every read. Row-level security decides what each person sees.
+- `supabase/migrations` is the database: tables, security rules, functions and storage buckets.
+- `supabase/tests` holds the flow tests: one runs in a local Postgres, one runs against the live project.
+- `test-files` has sample files for testing uploads (see its README).
 
-You need **Node 22** (pinned in `.nvmrc`). Everything else installs into this folder.
+Who can do what:
+
+- Students sign up themselves with Google, then request a seat in a batch.
+- Instructors and graders have no sign-up page. An admin invites them by email from **People > Invite**.
+
+## Setup (one time per Supabase project)
+
+### 1. Database
+
+In Supabase, open **SQL Editor**.
+
+- **Project that had the old LMS tables:** paste `supabase/apply-to-existing-project.sql` and run it.
+  It removes the old tables, creates the SMELearn ones and keeps everyone who has signed in.
+  It runs in one transaction.
+- **New, empty project:** run `supabase/migrations/0001_schema.sql`, then `0002_functions.sql`, then `0003_storage.sql`.
+
+Then add the subjects courses belong to:
+
+```sql
+insert into public.domains (name) values ('AI/ML'), ('SQL'), ('Data Engineering'), ('Python');
+```
+
+Step 1 also creates the private storage buckets `submissions`, `course-files` and `exports`.
+
+### 2. Google OAuth client (console.cloud.google.com)
+
+1. Sign in with the account that should own it (ideally SMATech's), and pick or create a project.
+2. If asked, set up the **OAuth consent screen**: External, app name SMELearn, your email. Save.
+3. Go to **APIs & Services > Credentials > Create credentials > OAuth client ID**.
+4. Set Application type to **Web application**.
+5. Under **Authorized redirect URIs**, add `https://<project-ref>.supabase.co/auth/v1/callback`.
+6. Click Create, then copy the Client ID and Client Secret.
+
+### 3. Supabase sign-in settings
+
+1. Go to **Authentication > Sign In / Providers > Google**. Turn it on, paste the Client ID and Secret, and save.
+2. Go to **Authentication > URL Configuration**:
+   - Site URL: `http://localhost:3100` (switch to the live URL later)
+   - Redirect URLs: add `http://localhost:3100/auth/callback`, and later `https://<live-domain>/auth/callback`
+
+### 4. `.env.local`
+
+Copy `.env.example` to `.env.local` and fill it in. It's gitignored, so never commit it.
+
+| Variable | Where it comes from |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase > Project Settings > API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page: the publishable key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Same page: the secret key. Server only. |
+| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3100` locally; the live URL later |
+| `RESEND_API_KEY`, `EMAIL_FROM` | resend.com. Without them, emails wait in the `email_outbox` table and invite links are shown in the app to copy. |
+| `CRON_SECRET` | Any long random string, for the daily job |
+| `SMELEARN_DATA` | Optional. Set it to `mock` to use built-in demo data instead of Supabase. |
+
+### 5. First admin
+
+Sign in once with Google, then run this in SQL Editor:
+
+```sql
+update public.profiles set role = 'admin'
+where id = (select user_id from private.contacts where email = 'you@gmail.com');
+```
+
+## Run it
+
+You need Node 22 (pinned in `.nvmrc`). Packages install into this folder only.
 
 ```bash
-# 1. Node 22 (skip if `node -v` already prints v22.x)
-#    Install nvm from https://github.com/nvm-sh/nvm, then:
-nvm install && nvm use
-
-# 2. Packages (into ./node_modules, nothing global)
+nvm use
 npm install
-
-# 3. Settings
-cp .env.example .env.local
-#    then fill in the three Supabase values (see "Which database?" below)
-
-# 4. Start
-npm run dev          # http://localhost:3000
+npm run dev          # http://localhost:3100
 ```
 
-`.env.local` holds the keys and is ignored by git. **Never commit it, and never paste its contents into chat or an issue.** Send it privately, for example through a password manager.
-
-## Which database?
-
-**Option A: the shared SMATech Supabase project (you see exactly the same data).**
-Get these three values privately from the project owner and put them in `.env.local`. There's nothing else to set up.
-
-| Variable | What it is |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable (anon) key. Safe in the browser; row-level security limits it |
-| `SUPABASE_SERVICE_ROLE_KEY` | Secret key. **Full admin access to the whole database.** Only give it to people you trust with all student data |
-
-**Option B: your own free Supabase project (a private sandbox).**
-
-1. Create a project at supabase.com (region Mumbai `ap-south-1`).
-2. **SQL Editor**: run these in order: `supabase/migrations/0001_init.sql`, `0002_sessions_attendance_materials.sql`, `0003_assignments_notifications_drive.sql`.
-3. **Project Settings → API**: copy the URL, the publishable (anon) key and the secret (service role) key into `.env.local`.
-4. **Authentication → URL Configuration**: Site URL `http://localhost:3000`. Add the redirect URLs `http://localhost:3000/auth/callback` and `http://localhost:3000/auth/confirm`.
-5. **Authentication → Email Templates**: paste `supabase/email-templates/magic-link.html` into both *Magic Link* and *Confirm signup*. This adds a 6-digit code to the email.
-6. Load demo data: `npm run demo:seed`.
-
-## Signing in locally
-
-Supabase's built-in email is rate-limited to a few emails an hour. For local testing, print a one-time sign-in link instead (it sends no email):
+## Test it
 
 ```bash
-node --env-file=.env.local scripts/dev-login.mjs demo.mentor@example.com
+npm run test:db      # migrations and every flow in a local Postgres (no Supabase needed)
+npm run test:live    # invite, enrollment, upload, grading against the live project; cleans up after itself
 ```
 
-Open the printed link in your browser. These demo accounts exist after `npm run demo:seed`:
-
-| Email | Role |
-|---|---|
-| `demo.admin@example.com` | Admin |
-| `demo.mentor@example.com` | Mentor of both demo batches |
-| `demo.aarav@example.com`, `demo.rohan@example.com`, … | Students |
-
-`npm run demo:clear` removes all demo data: batches named "DEMO …" and the `demo.*@example.com` users. On the shared project, check with the owner before seeding or clearing.
-
-To make a real account an admin, sign in once and finish the profile form. Then run this in the SQL Editor: `update profiles set role = 'admin' where email = 'you@example.com';`
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `npm run dev` | Dev server on port 3000 |
-| `npm run build` / `npm start` | Production build / run it |
-| `npm run typecheck` | TypeScript check |
-| `npm run demo:seed` / `npm run demo:clear` | Load / remove demo data |
-| `npm run backup` | Export every table to Excel and CSV in `backup-out/` |
-
-## Optional integrations (placeholders for now)
-
-These all read from `.env.local`. If you leave them empty, the app shows "not connected" or writes to the server log instead of acting.
-
-- **Google Drive** (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`): a folder per batch, uploads and auto-sharing. Connect it from Admin → Settings.
-- **Zoom** (`ZOOM_*`): automatic attendance. Without it, mentors upload the Zoom participants CSV.
-- **Email** (`RESEND_API_KEY`, `EMAIL_FROM`): without these, emails are only printed in the server log.
-- **Nightly backup** (`.github/workflows/nightly-backup.yml`): needs the repository secrets `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_REPO` and `BACKUP_REPO_TOKEN`.
-
-## Where things are
-
-| Area | Path |
-|---|---|
-| Database schema, security rules, triggers | `supabase/migrations/` |
-| Pages (App Router) | `src/app/` (`admin`, `mentor`, `student`, `batches/[id]/…`, `profile`, `announcements`) |
-| Server actions | `src/app/batches/*actions.ts` |
-| Shared UI | `src/components/` |
-| Helpers (auth, schedule and time zones, attendance, email, Drive, Zoom, export) | `src/lib/` |
-| Scripts (dev-login, demo data, backup) | `scripts/` |
-
-Security lives in the database (row-level security), not only in the pages. A student can't read another batch, its Zoom link or other students' data, even with a direct API call.
+To test uploads in the UI by hand, follow `test-files/README.md`.
