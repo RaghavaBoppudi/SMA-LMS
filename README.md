@@ -25,7 +25,7 @@ In Supabase, open **SQL Editor**.
 - **Project that had the old LMS tables:** paste `supabase/apply-to-existing-project.sql` and run it.
   It removes the old tables, creates the SMELearn ones and keeps everyone who has signed in.
   It runs in one transaction.
-- **New, empty project:** run `supabase/migrations/0001_schema.sql`, then `0002_functions.sql`, then `0003_storage.sql`.
+- **New, empty project:** run `supabase/migrations/0001_schema.sql`, then `0002_functions.sql`, then `0003_storage.sql`, then `0004_delete_accounts.sql`.
 
 Then add the subjects courses belong to:
 
