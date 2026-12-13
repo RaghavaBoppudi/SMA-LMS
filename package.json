@@ -8,10 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "dev-login": "node --env-file=.env.local scripts/dev-login.mjs",
-    "backup": "node --env-file=.env.local scripts/backup.mjs",
-    "demo:seed": "node --env-file=.env.local scripts/demo-seed.mjs",
-    "demo:clear": "node --env-file=.env.local scripts/demo-clear.mjs"
+    "dev-login": "node --env-file=.env.local scripts/dev-login.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "latest",
@@ -23,11 +20,9 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "tailwindcss": "^4",
     "typescript": "^5"
   },
   "engines": {
