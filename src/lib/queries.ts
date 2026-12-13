@@ -1,0 +1,478 @@
+import "server-only";
+// Screen queries. Each reads through getDb(), so the same code runs against the
+// mock store or Supabase, and row-level security decides what comes back.
+
+import { cache } from "react";
+import { getDb, type Db } from "./data";
+import type { Assignment, Course, Grade, GradingHold, Profile, RubricCriterion, Submission, SubmissionFile, Tables } from "./data/types";
+
+const HOLD_MS = 30 * 60_000;
+const uniq = <T,>(a: T[]) => [...new Set(a)];
+const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
+
+export type Viewer = Profile & { email: string; phone: string | null };
+
+export const getViewer = cache(async (): Promise<Viewer | null> => {
+  const db = await getDb();
+  if (!db.uid) return null;
+  const [p] = await db.select("profiles", { id: db.uid });
+  if (!p) return null;
+  const c = await db.myContact();
+  return { ...p, email: c?.email ?? "", phone: c?.phone ?? null };
+});
+
+async function names(db: Db, ids: string[]) {
+  const rows = ids.length ? await db.select("profiles", { id: uniq(ids) }) : [];
+  return new Map(rows.map((p) => [p.id, p.full_name]));
+}
+
+export type CourseCard = Course & { domain: string; instructor: string; taken: number };
+async function cards(db: Db, courses: Course[]): Promise<CourseCard[]> {
+  if (!courses.length) return [];
+  const [domains, inst, seats] = await Promise.all([
+    db.select("domains"),
+    names(db, courses.map((c) => c.instructor_id)),
+    db.rpc("seat_counts", { course_ids: courses.map((c) => c.id) }),
+  ]);
+  const dn = byId(domains);
+  const sc = new Map(seats.map((s) => [s.course_id, s.taken]));
+  return courses.map((c) => ({ ...c, domain: dn.get(c.domain_id)?.name ?? "", instructor: inst.get(c.instructor_id) ?? "", taken: sc.get(c.id) ?? 0 }));
+}
+
+export const getSettings = cache(async () => {
+  const db = await getDb();
+  const [s] = await db.select("app_settings");
+  return s ?? { id: 1 as const, retention_days: 90, max_upload_mb: 20, require_approval: true };
+});
+
+// ---------------- navigation ----------------
+export const getGraderCourseIds = cache(async () => {
+  const db = await getDb();
+  const [cg, ag] = await Promise.all([db.select("course_graders", { grader_id: db.uid! }), db.select("assignment_graders", { grader_id: db.uid! })]);
+  const as = ag.length ? await db.select("assignments", { id: ag.map((x) => x.assignment_id) }) : [];
+  return { courseIds: uniq([...cg.map((x) => x.course_id), ...as.map((a) => a.course_id)]), assignmentIds: ag.map((x) => x.assignment_id) };
+});
+
+export const getSidebar = cache(async (v: Viewer) => {
+  const db = await getDb();
+  let courses: Course[] = [];
+  let queue = 0;
+  if (v.role === "student") {
+    const en = await db.select("enrollments", { student_id: v.id, status: "approved" });
+    courses = en.length ? await db.select("courses", { id: en.map((e) => e.course_id) }) : [];
+  } else if (v.role === "grader") {
+    const { courseIds } = await getGraderCourseIds();
+    courses = courseIds.length ? await db.select("courses", { id: courseIds }) : [];
+    queue = (await graderWork()).filter((x) => x.state === "todo").length;
+  } else if (v.role === "instructor") {
+    courses = (await db.select("courses", { instructor_id: v.id })).filter((c) => c.status !== "closed");
+  }
+  return { courses: courses.sort((a, b) => a.starts_on.localeCompare(b.starts_on)).map((c) => ({ id: c.id, name: c.name })), queue };
+});
+
+// ---------------- student ----------------
+export async function studentHome(v: Viewer) {
+  const db = await getDb();
+  const en = await db.select("enrollments", { student_id: v.id });
+  const approvedIds = en.filter((e) => e.status === "approved").map((e) => e.course_id);
+  const requestedIds = en.filter((e) => e.status === "requested").map((e) => e.course_id);
+  const all = approvedIds.length + requestedIds.length ? await db.select("courses", { id: [...approvedIds, ...requestedIds] }) : [];
+  const cs = await cards(db, all);
+  const mine = cs.filter((c) => approvedIds.includes(c.id));
+  const live = mine.filter((c) => c.status !== "closed");
+  const [sessions, assignments, subs] = await Promise.all([
+    live.length ? db.select("sessions", { course_id: live.map((c) => c.id), status: "scheduled" }) : [],
+    live.length ? db.select("assignments", { course_id: live.map((c) => c.id) }) : [],
+    db.select("submissions", { student_id: v.id }),
+  ]);
+  const next = sessions.filter((s) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  const submitted = new Set(subs.filter((s) => s.current_version > 0).map((s) => s.assignment_id));
+  const due = assignments.filter((a) => a.published_at && Date.parse(a.due_at) > Date.now() && !submitted.has(a.id)).sort((a, b) => a.due_at.localeCompare(b.due_at));
+  const cn = byId(cs);
+  return {
+    next: next ? { session: next, course: cn.get(next.course_id)! } : null,
+    due: due.slice(0, 3).map((a) => ({ ...a, courseName: cn.get(a.course_id)?.name ?? "" })),
+    mine,
+    requested: cs.filter((c) => requestedIds.includes(c.id)),
+  };
+}
+
+export async function catalog(v: Viewer) {
+  const db = await getDb();
+  const [courses, en] = await Promise.all([db.select("courses"), db.select("enrollments", { student_id: v.id })]);
+  const cs = await cards(db, courses.filter((c) => c.status !== "draft"));
+  const st = new Map(en.map((e) => [e.course_id, e.status]));
+  const enrolled = cs.filter((c) => st.get(c.id) === "approved");
+  const requested = cs.filter((c) => st.get(c.id) === "requested");
+  const busyDomains = new Set(cs.filter((c) => (st.get(c.id) === "approved" && c.status !== "closed") || st.get(c.id) === "requested").map((c) => c.domain_id));
+  const available = cs
+    .filter((c) => c.status === "open" && st.get(c.id) !== "approved" && st.get(c.id) !== "requested")
+    .map((c) => ({ ...c, locked: busyDomains.has(c.domain_id), full: c.taken >= c.seats }))
+    .sort((a, b) => Number(a.locked || a.full) - Number(b.locked || b.full) || a.starts_on.localeCompare(b.starts_on));
+  return { enrolled, requested, available };
+}
+
+export async function studentGrades(v: Viewer) {
+  const db = await getDb();
+  const en = await db.select("enrollments", { student_id: v.id, status: "approved" });
+  const courses = en.length ? await db.select("courses", { id: en.map((e) => e.course_id) }) : [];
+  return Promise.all(courses.map(async (c) => ({ course: c, ...(await studentCourseGrades(db, v, c.id)) })));
+}
+
+async function studentCourseGrades(db: Db, v: Viewer, courseId: string) {
+  const as = await db.select("assignments", { course_id: courseId });
+  const subs = as.length ? await db.select("submissions", { student_id: v.id, assignment_id: as.map((a) => a.id) }) : [];
+  const grades = subs.length ? await db.select("grades", { submission_id: subs.map((s) => s.id) }) : [];
+  const gm = new Map(grades.map((g) => [g.submission_id, g]));
+  const am = byId(as);
+  const released = subs.filter((s) => gm.get(s.id)?.status === "approved").map((s) => ({ assignment: am.get(s.assignment_id)!, grade: gm.get(s.id)! }));
+  const pending = subs.filter((s) => s.current_version > 0 && !gm.has(s.id)).map((s) => am.get(s.assignment_id)!);
+  return { released: released.sort((a, b) => a.assignment.due_at.localeCompare(b.assignment.due_at)), pending };
+}
+
+export async function studentAssignment(v: Viewer, id: string) {
+  const db = await getDb();
+  const [a] = await db.select("assignments", { id });
+  if (!a) return null;
+  const [[course], rubric, [sub]] = await Promise.all([
+    db.select("courses", { id: a.course_id }),
+    db.select("rubric_criteria", { assignment_id: id }),
+    db.select("submissions", { assignment_id: id, student_id: v.id }),
+  ]);
+  const files = sub ? await db.select("submission_files", { submission_id: sub.id }) : [];
+  const [grade] = sub ? await db.select("grades", { submission_id: sub.id }) : [];
+  return {
+    assignment: a, course, rubric: rubric.sort((x, y) => x.position - y.position), submission: sub?.current_version ? sub : null,
+    files: files.filter((f) => sub && f.version === sub.current_version && f.check_status === "ok" && !f.deleted_at),
+    history: uniq(files.filter((f) => sub && f.version < sub.current_version).map((f) => f.version)).length,
+    grade: grade?.status === "approved" ? grade : null,
+  };
+}
+
+// ---------------- staff ----------------
+export async function staffCourses(v: Viewer) {
+  const db = await getDb();
+  const courses = v.role === "admin" ? await db.select("courses") : await db.select("courses", { instructor_id: v.id });
+  return (await cards(db, courses)).sort((a, b) => b.starts_on.localeCompare(a.starts_on));
+}
+
+export async function domains() {
+  return (await getDb()).select("domains");
+}
+
+export async function instructorHome(v: Viewer) {
+  const db = await getDb();
+  const mine = (await db.select("courses", { instructor_id: v.id })).filter((c) => c.status !== "closed");
+  const ids = mine.map((c) => c.id);
+  if (!ids.length) return { mine, tonight: [], drafts: [], requests: [], missing: [] };
+  const [sessions, assignments, enrollments] = await Promise.all([
+    db.select("sessions", { course_id: ids, status: "scheduled" }),
+    db.select("assignments", { course_id: ids }),
+    db.select("enrollments", { course_id: ids }),
+  ]);
+  const subs = assignments.length ? await db.select("submissions", { assignment_id: assignments.map((a) => a.id) }) : [];
+  const grades = subs.length ? await db.select("grades", { submission_id: subs.map((s) => s.id) }) : [];
+  const cm = byId(mine);
+  const today = sessions.filter((s) => {
+    const d = Date.parse(s.starts_at) - Date.now();
+    return d > -2 * 3600_000 && d < 18 * 3600_000;
+  }).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const subAssign = new Map(subs.map((s) => [s.id, s.assignment_id]));
+  const draftBy = new Map<string, number>();
+  for (const g of grades) if (g.status === "draft") { const a = subAssign.get(g.submission_id)!; draftBy.set(a, (draftBy.get(a) ?? 0) + 1); }
+  const drafts = assignments.filter((a) => draftBy.get(a.id)).map((a) => ({ assignment: a, count: draftBy.get(a.id)! }));
+  const reqBy = new Map<string, number>();
+  for (const e of enrollments) if (e.status === "requested") reqBy.set(e.course_id, (reqBy.get(e.course_id) ?? 0) + 1);
+  const requests = [...reqBy].map(([cid, n]) => ({ course: cm.get(cid)!, count: n }));
+  // students who missed a past due date in a running course
+  const past = assignments.filter((a) => a.published_at && Date.parse(a.due_at) < Date.now() && cm.get(a.course_id)?.status === "running");
+  const have = new Set(subs.filter((s) => s.current_version > 0).map((s) => s.assignment_id + "|" + s.student_id));
+  const missMap = new Map<string, { courseId: string; titles: string[] }>();
+  for (const a of past) for (const e of enrollments.filter((x) => x.course_id === a.course_id && x.status === "approved"))
+    if (!have.has(a.id + "|" + e.student_id)) {
+      const m = missMap.get(e.student_id) ?? { courseId: a.course_id, titles: [] };
+      m.titles.push(a.title.split(":")[0]);
+      missMap.set(e.student_id, m);
+    }
+  const nm = await names(db, [...missMap.keys()]);
+  return {
+    mine,
+    tonight: today.map((s) => ({ session: s, course: cm.get(s.course_id)! })),
+    drafts, requests,
+    missing: [...missMap].map(([id, m]) => ({ id, name: nm.get(id) ?? "", ...m })),
+  };
+}
+
+// ---------------- the shared course page ----------------
+export async function courseFor(v: Viewer, id: string) {
+  const db = await getDb();
+  const [c] = await db.select("courses", { id });
+  if (!c) return null;
+  const [card] = await cards(db, [c]);
+  const teaches = v.role === "admin" || c.instructor_id === v.id;
+  const [en] = v.role === "student" ? await db.select("enrollments", { course_id: id, student_id: v.id }) : [];
+  const enrolled = en?.status === "approved";
+  return { course: card, teaches, adminView: v.role === "admin" && c.instructor_id !== v.id, enrolled, enrollment: en ?? null };
+}
+
+export async function courseHome(id: string) {
+  const db = await getDb();
+  const [sessions, ann, graders, assignments] = await Promise.all([
+    db.select("sessions", { course_id: id, status: "scheduled" }),
+    db.select("announcements", { course_id: id }),
+    db.select("course_graders", { course_id: id }),
+    db.select("assignments", { course_id: id }),
+  ]);
+  const next = sessions.filter((s) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] ?? null;
+  const latest = ann.sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
+  return { next, latest, graders: graders.length, assignments: assignments.length };
+}
+
+export async function courseSessions(id: string) {
+  const db = await getDb();
+  return (await db.select("sessions", { course_id: id })).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+}
+
+export async function courseFiles(id: string) {
+  const db = await getDb();
+  return (await db.select("course_files", { course_id: id })).sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export async function courseAnnouncements(id: string) {
+  const db = await getDb();
+  const rows = (await db.select("announcements", { course_id: id })).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const nm = await names(db, rows.map((r) => r.author_id));
+  return rows.map((r) => ({ ...r, author: nm.get(r.author_id) ?? "" }));
+}
+
+export type SubState = "none" | "todo" | "held" | "draft" | "approved";
+
+/** Everything about the course's assignments and submissions that staff see. */
+async function courseWork(db: Db, courseId: string) {
+  const [assignments, enrollments, cgs] = await Promise.all([
+    db.select("assignments", { course_id: courseId }),
+    db.select("enrollments", { course_id: courseId }),
+    db.select("course_graders", { course_id: courseId }),
+  ]);
+  const aids = assignments.map((a) => a.id);
+  const [subs, ag, rubric] = await Promise.all([
+    aids.length ? db.select("submissions", { assignment_id: aids }) : [],
+    aids.length ? db.select("assignment_graders", { assignment_id: aids }) : [],
+    aids.length ? db.select("rubric_criteria", { assignment_id: aids }) : [],
+  ]);
+  const sids = subs.map((s) => s.id);
+  const [grades, holds] = await Promise.all([sids.length ? db.select("grades", { submission_id: sids }) : [], sids.length ? db.select("grading_holds", { submission_id: sids }) : []]);
+  const people = await names(db, [...enrollments.map((e) => e.student_id), ...cgs.map((g) => g.grader_id), ...ag.map((g) => g.grader_id), ...grades.map((g) => g.graded_by)]);
+  return { assignments: assignments.sort((a, b) => a.due_at.localeCompare(b.due_at)), enrollments, cgs, subs, ag, rubric, grades, holds, people };
+}
+
+function stateOf(sub: Submission | undefined, grade: Grade | undefined, hold: GradingHold | undefined, me: string): SubState {
+  if (!sub || !sub.current_version) return "none";
+  if (grade) return grade.status;
+  if (hold && hold.grader_id !== me && Date.now() - Date.parse(hold.held_at) < HOLD_MS) return "held";
+  return "todo";
+}
+
+export async function courseAssignmentsStaff(courseId: string) {
+  const db = await getDb();
+  const w = await courseWork(db, courseId);
+  return w.assignments.map((a) => {
+    const subs = w.subs.filter((s) => s.assignment_id === a.id && s.current_version > 0);
+    const gm = new Map(w.grades.map((g) => [g.submission_id, g]));
+    return {
+      assignment: a,
+      graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => w.people.get(g.grader_id) ?? ""),
+      drafts: subs.filter((s) => gm.get(s.id)?.status === "draft").length,
+      ungraded: subs.filter((s) => !gm.get(s.id)).length,
+    };
+  });
+}
+
+export async function courseAssignmentsStudent(v: Viewer, courseId: string) {
+  const db = await getDb();
+  const as = (await db.select("assignments", { course_id: courseId })).filter((a) => a.published_at).sort((a, b) => a.due_at.localeCompare(b.due_at));
+  const subs = as.length ? await db.select("submissions", { student_id: v.id, assignment_id: as.map((a) => a.id) }) : [];
+  const grades = subs.length ? await db.select("grades", { submission_id: subs.map((s) => s.id) }) : [];
+  const sm = new Map(subs.filter((s) => s.current_version > 0).map((s) => [s.assignment_id, s]));
+  const gm = new Map(grades.map((g) => [g.submission_id, g]));
+  return as.map((a) => ({ assignment: a, submission: sm.get(a.id) ?? null, grade: sm.get(a.id) ? gm.get(sm.get(a.id)!.id) ?? null : null }));
+}
+
+export async function courseStudentGrades(v: Viewer, courseId: string) {
+  return studentCourseGrades(await getDb(), v, courseId);
+}
+
+export async function gradebook(courseId: string) {
+  const db = await getDb();
+  const w = await courseWork(db, courseId);
+  const students = w.enrollments.filter((e) => e.status === "approved").map((e) => ({ id: e.student_id, name: w.people.get(e.student_id) ?? "" })).sort((a, b) => a.name.localeCompare(b.name));
+  const gm = new Map(w.grades.map((g) => [g.submission_id, g]));
+  const cell = (aid: string, sid: string) => {
+    const s = w.subs.find((x) => x.assignment_id === aid && x.student_id === sid && x.current_version > 0);
+    return s ? { sub: s, grade: gm.get(s.id) ?? null } : null;
+  };
+  const drafts = w.grades.filter((g) => g.status === "draft").map((g) => g.submission_id);
+  return { assignments: w.assignments, students, cell, drafts };
+}
+
+export async function coursePeople(courseId: string) {
+  const db = await getDb();
+  const w = await courseWork(db, courseId);
+  const profiles = await db.select("profiles", { id: uniq(w.enrollments.map((e) => e.student_id)) });
+  const pm = byId(profiles);
+  const gm = new Map(w.grades.map((g) => [g.submission_id, g]));
+  const avg = (sid: string) => {
+    const pts = w.subs.filter((s) => s.student_id === sid).map((s) => ({ g: gm.get(s.id), a: w.assignments.find((a) => a.id === s.assignment_id)! })).filter((x) => x.g?.status === "approved");
+    return pts.length ? Math.round((pts.reduce((t, x) => t + x.g!.score / x.a.points, 0) / pts.length) * 100) + "%" : "—";
+  };
+  return {
+    requests: w.enrollments.filter((e) => e.status === "requested").sort((a, b) => a.requested_at.localeCompare(b.requested_at)).map((e) => ({ ...e, name: pm.get(e.student_id)?.full_name ?? "", tz: pm.get(e.student_id)?.time_zone ?? "" })),
+    students: w.enrollments.filter((e) => e.status === "approved").map((e) => ({ id: e.student_id, name: pm.get(e.student_id)?.full_name ?? "", tz: pm.get(e.student_id)?.time_zone ?? "", avg: avg(e.student_id) })).sort((a, b) => a.name.localeCompare(b.name)),
+    graders: w.cgs.map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "", assignments: w.ag.filter((x) => x.grader_id === g.grader_id).length })),
+  };
+}
+
+export async function submissionsFor(v: Viewer, assignmentId: string) {
+  const db = await getDb();
+  const [a] = await db.select("assignments", { id: assignmentId });
+  if (!a) return null;
+  const [course] = await db.select("courses", { id: a.course_id });
+  const w = await courseWork(db, a.course_id);
+  const gm = new Map(w.grades.map((g) => [g.submission_id, g]));
+  const rows = w.enrollments.filter((e) => e.status === "approved").map((e) => {
+    const s = w.subs.find((x) => x.assignment_id === a.id && x.student_id === e.student_id && x.current_version > 0);
+    const g = s ? gm.get(s.id) : undefined;
+    const h = s ? w.holds.find((x) => x.submission_id === s.id && Date.now() - Date.parse(x.held_at) < HOLD_MS) : undefined;
+    return { studentId: e.student_id, name: w.people.get(e.student_id) ?? "", sub: s ?? null, grade: g ?? null, gradedBy: g ? w.people.get(g.graded_by) ?? "" : "", heldBy: h ? w.people.get(h.grader_id) ?? "" : "" };
+  }).sort((x, y) => x.name.localeCompare(y.name));
+  return {
+    assignment: a, course,
+    graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "" })),
+    courseGraders: w.cgs.map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "" })),
+    rows,
+  };
+}
+
+// ---------------- grader ----------------
+/** Every submission on assignments the viewer grades, with its state. */
+export const graderWork = cache(async () => {
+  const db = await getDb();
+  const { assignmentIds } = await getGraderCourseIds();
+  if (!assignmentIds.length) return [];
+  const [assignments, subs] = await Promise.all([db.select("assignments", { id: assignmentIds }), db.select("submissions", { assignment_id: assignmentIds })]);
+  const sids = subs.map((s) => s.id);
+  const [grades, holds] = await Promise.all([sids.length ? db.select("grades", { submission_id: sids }) : [], sids.length ? db.select("grading_holds", { submission_id: sids }) : []]);
+  const gm = new Map(grades.map((g) => [g.submission_id, g]));
+  const hm = new Map(holds.map((h) => [h.submission_id, h]));
+  const am = byId(assignments);
+  return subs.filter((s) => s.current_version > 0).map((s) => ({ sub: s, assignment: am.get(s.assignment_id)!, grade: gm.get(s.id) ?? null, state: stateOf(s, gm.get(s.id), hm.get(s.id), db.uid!) }));
+});
+
+export async function graderCourses() {
+  const db = await getDb();
+  const { courseIds, assignmentIds } = await getGraderCourseIds();
+  const courses = courseIds.length ? await cards(db, await db.select("courses", { id: courseIds })) : [];
+  const work = await graderWork();
+  const as = assignmentIds.length ? await db.select("assignments", { id: assignmentIds }) : [];
+  return courses.map((c) => ({ course: c, assignments: as.filter((a) => a.course_id === c.id).length, todo: work.filter((w) => w.assignment.course_id === c.id && w.state === "todo").length }));
+}
+
+export async function graderCourse(courseId: string) {
+  const db = await getDb();
+  const [course] = await db.select("courses", { id: courseId });
+  if (!course) return null;
+  const { assignmentIds } = await getGraderCourseIds();
+  const as = (assignmentIds.length ? await db.select("assignments", { id: assignmentIds }) : []).filter((a) => a.course_id === courseId).sort((a, b) => a.due_at.localeCompare(b.due_at));
+  const work = (await graderWork()).filter((w) => w.assignment.course_id === courseId);
+  const nm = await names(db, work.map((w) => w.sub.student_id));
+  const students = uniq(work.map((w) => w.sub.student_id)).map((sid) => {
+    const mine = work.filter((w) => w.sub.student_id === sid);
+    return { id: sid, name: nm.get(sid) ?? "", todo: mine.filter((w) => w.state === "todo").length, held: mine.filter((w) => w.state === "held").length };
+  }).sort((a, b) => b.todo - a.todo || a.name.localeCompare(b.name));
+  return { course, assignments: as, students };
+}
+
+export async function graderStudent(courseId: string, studentId: string) {
+  const db = await getDb();
+  const g = await graderCourse(courseId);
+  if (!g) return null;
+  const [p] = await db.select("profiles", { id: studentId });
+  if (!p) return null;
+  const work = (await graderWork()).filter((w) => w.sub.student_id === studentId);
+  const [inst] = await db.select("profiles", { id: g.course.instructor_id });
+  return {
+    course: g.course, student: p, instructor: inst?.full_name ?? "your instructor",
+    rows: g.assignments.map((a) => {
+      const w = work.find((x) => x.assignment.id === a.id);
+      return { assignment: a, sub: w?.sub ?? null, grade: w?.grade ?? null, state: (w?.state ?? "none") as SubState };
+    }),
+  };
+}
+
+/** The grading screen, for graders and instructors. */
+export async function gradingView(v: Viewer, assignmentId: string, studentId: string) {
+  const db = await getDb();
+  const [a] = await db.select("assignments", { id: assignmentId });
+  if (!a) return null;
+  const [[course], rubric, [sub], [student]] = await Promise.all([
+    db.select("courses", { id: a.course_id }),
+    db.select("rubric_criteria", { assignment_id: a.id }),
+    db.select("submissions", { assignment_id: a.id, student_id: studentId }),
+    db.select("profiles", { id: studentId }),
+  ]);
+  if (!sub || !sub.current_version || !student) return null;
+  const [files, [grade], [hold]] = await Promise.all([
+    db.select("submission_files", { submission_id: sub.id, version: sub.current_version }),
+    db.select("grades", { submission_id: sub.id }),
+    db.select("grading_holds", { submission_id: sub.id }),
+  ]);
+  const nm = await names(db, [grade?.graded_by, hold?.grader_id, course.instructor_id].filter(Boolean) as string[]);
+  return {
+    assignment: a, course, rubric: rubric.sort((x, y) => x.position - y.position) as RubricCriterion[], sub, student,
+    files: files.filter((f) => f.check_status === "ok" && !f.deleted_at) as SubmissionFile[],
+    grade: grade ?? null, gradedBy: grade ? nm.get(grade.graded_by) ?? "" : "",
+    heldBy: hold && hold.grader_id !== v.id && Date.now() - Date.parse(hold.held_at) < HOLD_MS ? nm.get(hold.grader_id) ?? "Another grader" : "",
+    instructor: nm.get(course.instructor_id) ?? "",
+    teaches: v.role === "admin" || course.instructor_id === v.id,
+  };
+}
+
+// ---------------- admin ----------------
+export async function adminOverview() {
+  const db = await getDb();
+  const [courses, profiles, invites, assignments, ag, stuck] = await Promise.all([
+    db.select("courses"), db.select("profiles"), db.select("staff_invites"), db.select("assignments"), db.select("assignment_graders"),
+    db.rpc("outbox_stuck_count", {}),
+  ]);
+  const live = new Set(courses.filter((c) => c.status === "running" || c.status === "open").map((c) => c.id));
+  const graded = new Set(ag.map((x) => x.assignment_id));
+  return {
+    running: courses.filter((c) => c.status === "running").length,
+    students: profiles.filter((p) => p.role === "student" && p.status === "active").length,
+    invites: invites.filter((i) => !i.used_at && !i.revoked_at),
+    noGrader: assignments.filter((a) => live.has(a.course_id) && !graded.has(a.id)).length,
+    stuck,
+  };
+}
+
+export async function adminPeople() {
+  const db = await getDb();
+  const [profiles, contacts, invites] = await Promise.all([db.select("profiles"), db.staffContacts(), db.select("staff_invites")]);
+  const em = new Map(contacts.map((c) => [c.user_id, c.email]));
+  const people = profiles.map((p) => ({ kind: "user" as const, id: p.id, name: p.full_name, email: p.role === "student" ? "" : em.get(p.id) ?? "", role: p.role, status: p.status as "active" | "deactivated" | "invited", expires: "", invited: "" }));
+  const pending = invites.filter((i) => !i.used_at && !i.revoked_at).map((i) => ({ kind: "invite" as const, id: i.id, name: "", email: i.email, role: i.role as Tables["profiles"]["role"], status: "invited" as const, expires: i.expires_at, invited: i.created_at }));
+  const order = { admin: 0, instructor: 1, grader: 2, student: 3 };
+  return [...people, ...pending].sort((a, b) => order[a.role] - order[b.role] || (a.name || a.email).localeCompare(b.name || b.email));
+}
+
+export async function auditLog() {
+  const db = await getDb();
+  return (await db.select("audit_log")).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export async function reportCourses() {
+  const db = await getDb();
+  return (await cards(db, (await db.select("courses")).filter((c) => c.status !== "draft" && c.status !== "open"))).sort((a, b) => b.starts_on.localeCompare(a.starts_on));
+}
+
+export type { Assignment, Course };

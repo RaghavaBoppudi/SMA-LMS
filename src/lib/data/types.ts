@@ -1,0 +1,248 @@
+// Row types for every table in the SMELearn schema (see supabase/migrations).
+// The mock store and the Supabase client both return these shapes, so the
+// screen queries in lib/queries work unchanged against either.
+
+export type Role = "student" | "instructor" | "grader" | "admin";
+export type UserStatus = "active" | "deactivated";
+export type CourseStatus = "draft" | "open" | "running" | "closed";
+export type EnrollmentStatus = "requested" | "approved" | "rejected" | "withdrawn" | "removed";
+export type SessionStatus = "scheduled" | "cancelled";
+export type FileKind = "note" | "recording";
+export type LatePolicy = "accept" | "block";
+export type SubmissionStatus = "checking" | "submitted" | "rejected";
+export type CheckStatus = "pending" | "ok" | "rejected";
+export type GradeStatus = "draft" | "approved";
+
+export interface Prefs {
+  gradeMail?: boolean;
+  remind?: "0" | "15" | "60";
+  daily?: boolean;
+}
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  role: Role;
+  status: UserStatus;
+  time_zone: string;
+  onboarded_at: string | null;
+  prefs: Prefs;
+  created_at: string;
+}
+
+export interface Contact {
+  user_id: string;
+  email: string;
+  phone: string | null;
+}
+
+export interface StaffInvite {
+  id: string;
+  email: string;
+  role: "instructor" | "grader";
+  invited_by: string;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface Domain {
+  id: string;
+  name: string;
+}
+
+export interface Course {
+  id: string;
+  domain_id: string;
+  name: string;
+  description: string;
+  instructor_id: string;
+  starts_on: string; // yyyy-mm-dd
+  ends_on: string;
+  seats: number;
+  status: CourseStatus;
+  schedule_text: string;
+  zoom_url: string | null;
+  closed_at: string | null;
+  files_expire_on: string | null;
+  created_at: string;
+}
+
+export interface CourseGrader {
+  course_id: string;
+  grader_id: string;
+}
+
+export interface Enrollment {
+  id: string;
+  course_id: string;
+  student_id: string;
+  status: EnrollmentStatus;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
+export interface Session {
+  id: string;
+  course_id: string;
+  starts_at: string; // UTC ISO
+  duration_min: number;
+  topic: string;
+  status: SessionStatus;
+}
+
+export interface CourseFile {
+  id: string;
+  course_id: string;
+  kind: FileKind;
+  title: string;
+  storage_path: string | null;
+  url: string | null;
+  size_bytes: number | null;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface Announcement {
+  id: string;
+  course_id: string;
+  title: string;
+  body: string;
+  author_id: string;
+  created_at: string;
+  emailed_at: string | null;
+}
+
+export interface Assignment {
+  id: string;
+  course_id: string;
+  title: string;
+  instructions: string;
+  due_at: string;
+  points: number;
+  allowed_types: string[]; // empty means any
+  late_policy: LatePolicy;
+  published_at: string | null;
+  created_at: string;
+}
+
+export interface RubricCriterion {
+  id: string;
+  assignment_id: string;
+  label: string;
+  max_points: number;
+  position: number;
+}
+
+export interface AssignmentGrader {
+  assignment_id: string;
+  grader_id: string;
+}
+
+export interface Submission {
+  id: string;
+  assignment_id: string;
+  student_id: string;
+  current_version: number;
+  submitted_at: string | null;
+  is_late: boolean;
+  status: SubmissionStatus;
+}
+
+export interface SubmissionFile {
+  id: string;
+  submission_id: string;
+  version: number;
+  storage_path: string;
+  file_name: string;
+  file_type: string;
+  size_bytes: number;
+  check_status: CheckStatus;
+  check_note: string | null;
+  zip_listing: { name: string; size: number }[] | null;
+  deleted_at: string | null;
+  created_at: string;
+}
+
+export interface Grade {
+  id: string;
+  submission_id: string;
+  score: number;
+  criterion_scores: Record<string, number> | null; // criterion id -> points
+  feedback: string;
+  graded_by: string;
+  graded_at: string;
+  status: GradeStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+}
+
+export interface GradingHold {
+  submission_id: string;
+  grader_id: string;
+  held_at: string;
+}
+
+export interface EmailOutbox {
+  id: string;
+  to_user_id: string | null;
+  to_email: string | null;
+  template: string;
+  data: Record<string, unknown>;
+  dedupe_key: string;
+  status: "queued" | "sent" | "failed";
+  created_at: string;
+  sent_at: string | null;
+  error: string | null;
+}
+
+export interface AuditLog {
+  id: string;
+  actor_id: string | null;
+  action: string; // e.g. "grades.approve"
+  kind: "grades" | "roles" | "enrollments" | "courses";
+  summary: string;
+  detail: string;
+  at: string;
+}
+
+export interface AppSettings {
+  id: 1;
+  retention_days: number;
+  max_upload_mb: number;
+  require_approval: boolean;
+}
+
+export interface Tables {
+  profiles: Profile;
+  staff_invites: StaffInvite;
+  domains: Domain;
+  courses: Course;
+  course_graders: CourseGrader;
+  enrollments: Enrollment;
+  sessions: Session;
+  course_files: CourseFile;
+  announcements: Announcement;
+  assignments: Assignment;
+  rubric_criteria: RubricCriterion;
+  assignment_graders: AssignmentGrader;
+  submissions: Submission;
+  submission_files: SubmissionFile;
+  grades: Grade;
+  grading_holds: GradingHold;
+  audit_log: AuditLog;
+  app_settings: AppSettings;
+}
+export type TableName = keyof Tables;
+
+/** Equality (or `in` when an array is given) on each listed column. */
+export type Where<R> = { [K in keyof R]?: R[K] | R[K][] };
+
+/** A file a student or instructor is about to upload. */
+export interface UploadIntent {
+  name: string;
+  size: number;
+  type: string;
+}
