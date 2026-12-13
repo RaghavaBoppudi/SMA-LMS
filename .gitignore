@@ -9,3 +9,4 @@ next-env.d.ts
 .vercel
 .venv
 backup-out
+test-files/bad/too_big.ipynb
