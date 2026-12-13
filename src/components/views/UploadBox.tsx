@@ -10,6 +10,7 @@ import { toast, useAct } from "@/components/client";
 import { Ext, I } from "@/components/ui";
 import { fmtSize } from "@/lib/format";
 
+const PROGRAMS = ["exe", "msi", "bat", "cmd", "com", "scr", "dll", "app", "dmg", "pkg", "apk", "jar", "vbs", "ps1"];
 type Staged = { file: File; ext: string; err: string };
 
 export function UploadBox({ assignmentId, types, maxMb, late, replacing, onCancel }: {
@@ -26,7 +27,7 @@ export function UploadBox({ assignmentId, types, maxMb, late, replacing, onCance
     if (!list) return;
     const add = [...list].map((file) => {
       const ext = (file.name.split(".").pop() ?? "").toLowerCase();
-      const err = types.length && !types.includes(ext) ? `This assignment takes ${label} files` : file.size > maxMb * 1_048_576 ? `Over ${maxMb} MB` : file.size === 0 ? "This file is empty" : "";
+      const err = PROGRAMS.includes(ext) ? "Programs can’t be uploaded" : types.length && !types.includes(ext) ? `This assignment takes ${label} files` : file.size > maxMb * 1_048_576 ? `Over ${maxMb} MB` : file.size === 0 ? "This file is empty" : "";
       return { file, ext, err };
     });
     setStaged((s) => [...s.filter((x) => !add.some((a) => a.file.name === x.file.name)), ...add]);

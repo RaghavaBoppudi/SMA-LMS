@@ -11,6 +11,7 @@ const MAX_ZIP_ENTRIES = 500;
 const MAX_ZIP_UNPACKED = 100 * 1_048_576;
 const BLOCKED_IN_ZIP = /\.(zip|jar|war|7z|rar|tar|gz|tgz|bz2|xz|exe|dll|bat|cmd|com|msi|scr|ps1|vbs|app|dmg|apk|sh)$/i;
 
+export const BLOCKED_EXT = new Set(["exe", "msi", "bat", "cmd", "com", "scr", "dll", "app", "dmg", "pkg", "apk", "jar", "vbs", "ps1"]);
 const ok = (zip_listing: CheckResult["zip_listing"] = null): CheckResult => ({ ok: true, note: null, zip_listing });
 const bad = (note: string): CheckResult => ({ ok: false, note, zip_listing: null });
 
@@ -19,6 +20,8 @@ export function checkFile(name: string, bytes: Uint8Array, expectedSize: number)
   if (!bytes.length) return bad("This file is empty");
   const ext = (name.split(".").pop() || "").toLowerCase();
   const head = (n: number) => Buffer.from(bytes.subarray(0, n)).toString("latin1");
+  // Programs are never accepted, whatever the assignment allows.
+  if (BLOCKED_EXT.has(ext) || head(2) === "MZ" || head(4) === "\x7fELF") return bad("Programs can’t be uploaded.");
   switch (ext) {
     case "pdf":
       return head(5) === "%PDF-" ? ok() : bad("This isn’t a real PDF. Export it again as PDF.");

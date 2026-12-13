@@ -5,12 +5,15 @@
 
 import { randomBytes, createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb, DbError, isMock, DEMO_COOKIE } from "./data";
+import { getViewer } from "./queries";
 import { checkFile } from "./files/check";
 import { readObject, removeObjects, signedUploadUrl } from "./storage";
 import { zonedToUtc } from "./format";
+import { flushOutbox, inviteLink, sendInviteEmail } from "./email";
 import type { UploadIntent } from "./data/types";
 
 export type Result = { ok: true; message?: string; data?: unknown } | { ok: false; error: string; field?: string };
@@ -19,6 +22,7 @@ async function run(fn: () => Promise<string | void | { message?: string; data?: 
   try {
     const r = await fn();
     revalidatePath("/", "layout");
+    after(() => flushOutbox().catch((e) => console.error("flushOutbox", e)));
     return typeof r === "string" ? { ok: true, message: r } : { ok: true, ...(r || {}) };
   } catch (e) {
     if (e instanceof DbError) return { ok: false, error: e.message, field: e.field };
@@ -317,19 +321,32 @@ const newToken = () => {
   const token = randomBytes(32).toString("base64url");
   return { token, hash: createHash("sha256").update(token).digest("hex") };
 };
+async function emailInvite(email: string, role: string, token: string) {
+  const me = await getViewer();
+  const r = await sendInviteEmail(email, role, me?.full_name ?? "Your admin", inviteLink(token));
+  return r.ok ? null : r.error;
+}
 export async function inviteStaff(f: FormData): Promise<Result> {
   return run(async () => {
     const email = str(f, "email").toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) fail("Enter an email like name@gmail.com", "email");
+    const role = str(f, "role") === "grader" ? "grader" : "instructor";
     const { token, hash } = newToken();
-    await (await getDb()).rpc("create_invite", { email, role: str(f, "role") === "grader" ? "grader" : "instructor", token_hash: hash });
+    await (await getDb()).rpc("create_invite", { email, role, token_hash: hash });
+    const err = await emailInvite(email, role, token);
+    if (err) return { message: `Invite saved, but the email didn’t send (${err}). Copy the link instead.`, data: inviteLink(token) };
     return { message: `Invite sent to ${email}. The link works for 7 days.`, data: isMock() ? `/invite/${token}` : undefined };
   });
 }
 export async function resendInvite(inviteId: string) {
   return run(async () => {
+    const db = await getDb();
+    const [inv] = await db.select("staff_invites", { id: inviteId });
+    if (!inv) fail("That invite is gone.");
     const { token, hash } = newToken();
-    await (await getDb()).rpc("resend_invite", { invite_id: inviteId, token_hash: hash });
+    await db.rpc("resend_invite", { invite_id: inviteId, token_hash: hash });
+    const err = await emailInvite(inv.email, inv.role, token);
+    if (err) return { message: `New link made, but the email didn’t send (${err}). Copy the link instead.`, data: inviteLink(token) };
     return { message: "New link sent. The old one no longer works.", data: isMock() ? `/invite/${token}` : undefined };
   });
 }

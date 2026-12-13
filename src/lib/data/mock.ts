@@ -6,6 +6,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 import { buildSeed } from "./seed";
+import { BLOCKED_EXT } from "../files/check";
 import { DbError, type Db, type Rpcs, type RpcName } from "./db";
 import type { Contact, EmailOutbox, Tables, TableName, Where, Profile } from "./types";
 
@@ -333,6 +334,7 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     for (const f of a.files) {
       const ext = (f.name.split(".").pop() || "").toLowerCase();
       need(!x!.allowed_types.length || x!.allowed_types.includes(ext), `${f.name}: this assignment takes ${x!.allowed_types.map((t) => "." + t).join(", ")}`);
+      need(!BLOCKED_EXT.has(ext), `${f.name}: programs can’t be uploaded`);
       need(f.size > 0, `${f.name} is empty`);
       need(f.size <= max, `${f.name} is over ${c.S.app_settings[0].max_upload_mb} MB`);
     }
@@ -449,7 +451,6 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     const id = randomUUID();
     const inv = { id, email, role: a.role, invited_by: c.uid!, created_at: now(), expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), used_at: null, revoked_at: null, token_hash: a.token_hash };
     c.S.staff_invites.push(inv);
-    queueEmail(c, { email }, "staff-invite", { role: a.role }, `invite:${id}`);
     audit(c, "roles", "invites.create", `${nameOf(c, c.uid)} invited ${email} as ${a.role}`);
     return id;
   },
@@ -460,7 +461,6 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     old!.revoked_at = now();
     const id = randomUUID();
     c.S.staff_invites.push({ id, email: old!.email, role: old!.role, invited_by: c.uid!, created_at: now(), expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), used_at: null, revoked_at: null, token_hash: a.token_hash } as never);
-    queueEmail(c, { email: old!.email }, "staff-invite", { role: old!.role }, `invite:${id}`);
   },
   revoke_invite(c, a) {
     need(c.isAdmin);
