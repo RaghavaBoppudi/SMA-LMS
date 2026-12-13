@@ -175,5 +175,25 @@ const batch = await rpcRows("service", "outbox_claim", { limit: 100 });
 ok(batch.length > 0 && batch.every((m) => m.to_email), "outbox hands the sender an address for each email");
 await fails(rpcRows(stu, "outbox_claim", { limit: 1 }), /permission denied/, "only the server can read the outbox");
 
+console.log("Deleting accounts");
+await fails(rpc(stu, "begin_delete_user", { user_id: grader }), /permission/, "a student can't delete someone else");
+await fails(rpc(admin, "begin_delete_user", { user_id: admin }), /only admin/, "the only admin can't delete themselves");
+await fails(rpc(admin, "begin_delete_user", { user_id: inst }), /teaches 1 course/, "can't delete an instructor who still has courses");
+const gradedBefore = (await db.query("select count(*)::int n from public.grades where graded_by = $1", [grader])).rows[0].n;
+await db.query("insert into public.staff_invites (email, role, token_hash, expires_at) values ('arjun@gmail.com', 'grader', $1, now() + interval '7 days')", [sha("stale")]).catch(() => null);
+const g1 = await rpc(admin, "begin_delete_user", { user_id: grader });
+ok(Array.isArray(g1.paths) && g1.name === "Arjun Mehta", "admin can delete a grader");
+await db.query("delete from auth.users where id = $1", [grader]);
+ok((await db.query("select count(*)::int n from public.grades where graded_by is null")).rows[0].n >= gradedBefore && gradedBefore > 0, "grades the grader gave stay, without their name");
+ok((await db.query("select count(*)::int n from public.staff_invites where lower(email) = 'arjun@gmail.com'")).rows[0].n === 0, "their invites are cleared");
+ok((await db.query("select count(*)::int n from private.contacts where user_id = $1", [grader])).rows[0].n === 0, "their email is gone");
+const subsBefore = (await db.query("select count(*)::int n from public.submissions where student_id = $1", [stu])).rows[0].n;
+const s1 = await rpc(stu, "begin_delete_user", { user_id: stu });
+ok(subsBefore > 0 && s1.paths.length > 0, "a student can delete their own account; their stored files are listed for removal");
+await db.query("delete from auth.users where id = $1", [stu]);
+const left = (await db.query("select (select count(*) from public.submissions where student_id = $1) + (select count(*) from public.enrollments where student_id = $1) + (select count(*) from public.profiles where id = $1) n", [stu])).rows[0].n;
+ok(Number(left) === 0, "their profile, enrollments, submissions and grades are deleted");
+ok((await db.query("select count(*)::int n from public.audit_log where action = 'users.delete'")).rows[0].n === 2, "both deletions are in the audit log");
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

@@ -104,6 +104,20 @@ try {
   const g = (await asS.from("grades").select("score, status")).data[0];
   ok(g?.score == 9 && g.status === "approved", "student sees the released grade (9/10)");
   ok((await asS.from("profiles").select("id").eq("id", G.id)).data.length === 1 && (await asG.from("profiles").select("id").eq("role", "student").neq("id", S.id)).data.length === 0, "privacy: grader sees only their students");
+
+  console.log("Deleting accounts");
+  const gd2 = await call(asA, "begin_delete_user", { user_id: G.id });
+  ok(gd2.name === "Test Grader", "admin can delete the grader");
+  await admin.auth.admin.deleteUser(G.id);
+  const gr = (await admin.from("grades").select("score, graded_by").eq("submission_id", b.submission_id)).data[0];
+  ok(gr?.score == 9 && gr.graded_by === null, "the grade they gave stays, without their name");
+  const sd = await call(asS, "begin_delete_user", { user_id: S.id });
+  ok(sd.paths.includes(path), "student deletes their own account; their file is listed");
+  await admin.storage.from("submissions").remove(sd.paths);
+  await admin.auth.admin.deleteUser(S.id);
+  const leftS = (await admin.from("submissions").select("id").eq("student_id", S.id)).data.length + (await admin.from("enrollments").select("id").eq("student_id", S.id)).data.length;
+  ok(leftS === 0, "their enrollment, submission and grade are gone");
+  ok(!(await admin.storage.from("submissions").download(path)).data, "their stored file is gone");
 } catch (e) {
   fail++; console.log("  ✗ stopped: " + (e.message || e));
 } finally {
@@ -112,7 +126,7 @@ try {
   if (made.courses.length) await admin.from("courses").delete().in("id", made.courses);
   await admin.from("staff_invites").delete().like("email", `smelearn.test.%.${tag}@example.com`);
   await admin.from("audit_log").delete().in("actor_id", made.users);
-  for (const id of made.users) await admin.auth.admin.deleteUser(id);
+  for (const id of made.users) await admin.auth.admin.deleteUser(id).catch(() => null);
   const left = (await admin.from("profiles").select("id").in("id", made.users)).data?.length ?? 0;
   console.log(left ? `  ✗ ${left} test profiles left` : "  ✓ test accounts and data removed");
   console.log(`\n${pass} passed, ${fail} failed`);

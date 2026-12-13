@@ -143,6 +143,7 @@ function queueEmail(c: Ctx, to: { user?: string; email?: string }, template: str
 const seatsTaken = (c: Ctx, courseId: string) => c.S.enrollments.filter((e) => e.course_id === courseId && e.status === "approved").length;
 const activeDomainCourse = (c: Ctx, studentId: string, domainId: string, except?: string) =>
   c.S.enrollments.some((e) => e.student_id === studentId && e.course_id !== except && (e.status === "requested" || e.status === "approved") && c.courseOf(e.course_id)?.domain_id === domainId && c.courseOf(e.course_id)?.status !== "closed");
+const plural = (n: number) => `${n} course${n > 1 ? "s" : ""}`;
 const isStaffGrader = (p?: Profile) => !!p && p.status === "active" && (p.role === "grader" || p.role === "instructor" || p.role === "admin");
 
 const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] } = {
@@ -486,6 +487,21 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     p!.status = a.status;
     audit(c, "roles", a.status === "active" ? "users.reactivate" : "users.deactivate", `${nameOf(c, c.uid)} ${a.status === "active" ? "reactivated" : "deactivated"} ${p!.full_name}`);
   },
+  begin_delete_user(c, a) {
+    const self = a.user_id === c.uid;
+    need(c.active && (self || c.isAdmin));
+    const p = c.S.profiles.find((x) => x.id === a.user_id);
+    need(p, "That account is already gone.");
+    if (p!.role === "admin") need(c.S.profiles.some((x) => x.role === "admin" && x.status === "active" && x.id !== p!.id), "This is the only admin. Make someone else an admin first.");
+    const n = c.S.courses.filter((x) => x.instructor_id === p!.id).length;
+    need(!n, self ? `You teach ${plural(n)}. Ask your admin to delete or hand them over first.` : `${p!.full_name} teaches ${plural(n)}. Deactivate them instead, or remove those courses first.`);
+    const email = c.S.contacts.find((x) => x.user_id === p!.id)?.email?.toLowerCase();
+    const subs = new Set(c.S.submissions.filter((s) => s.student_id === p!.id).map((s) => s.id));
+    const paths = c.S.submission_files.filter((f) => subs.has(f.submission_id)).map((f) => f.storage_path);
+    c.S.staff_invites = c.S.staff_invites.filter((i) => i.email.toLowerCase() !== email);
+    audit(c, "roles", "users.delete", self ? `${p!.full_name} deleted their account` : `${nameOf(c, c.uid)} deleted ${p!.full_name}’s account`, p!.role[0].toUpperCase() + p!.role.slice(1));
+    return { paths, name: p!.full_name };
+  },
   update_settings(c, a) {
     need(c.isAdmin);
     const s = c.S.app_settings[0];
@@ -526,6 +542,25 @@ export function mockAcceptInvite(token: string, email: string): { ok: true; user
   inv.used_at = now();
   S.audit_log.unshift({ id: randomUUID(), actor_id: id, kind: "roles", action: "invites.accept", summary: `${name} accepted the invite as ${inv.role}`, detail: "", at: now() });
   return { ok: true, userId: id };
+}
+
+/** What deleting the auth user does in Postgres: cascades and set-nulls (0004_delete_accounts.sql). */
+export function mockDeleteUser(id: string) {
+  const S = store();
+  const subs = new Set(S.submissions.filter((s) => s.student_id === id).map((s) => s.id));
+  S.submissions = S.submissions.filter((s) => !subs.has(s.id));
+  S.submission_files = S.submission_files.filter((f) => !subs.has(f.submission_id));
+  S.grades = S.grades.filter((g) => !subs.has(g.submission_id));
+  S.grading_holds = S.grading_holds.filter((h) => !subs.has(h.submission_id) && h.grader_id !== id);
+  S.enrollments = S.enrollments.filter((e) => e.student_id !== id);
+  S.course_graders = S.course_graders.filter((g) => g.grader_id !== id);
+  S.assignment_graders = S.assignment_graders.filter((g) => g.grader_id !== id);
+  for (const g of S.grades) { if (g.graded_by === id) g.graded_by = null; if (g.approved_by === id) g.approved_by = null; }
+  for (const e of S.enrollments) if (e.decided_by === id) e.decided_by = null;
+  for (const a of S.announcements) if (a.author_id === id) a.author_id = null;
+  for (const l of S.audit_log) if (l.actor_id === id) l.actor_id = null;
+  S.contacts = S.contacts.filter((c) => c.user_id !== id);
+  S.profiles = S.profiles.filter((p) => p.id !== id);
 }
 
 export function mockBlobs() {

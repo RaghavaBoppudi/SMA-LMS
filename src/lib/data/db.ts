@@ -45,6 +45,7 @@ export interface Rpcs {
   revoke_invite: { args: { invite_id: string }; result: void };
   set_role: { args: { user_id: string; role: "student" | "grader" | "instructor" | "admin" }; result: void };
   set_status: { args: { user_id: string; status: "active" | "deactivated" }; result: void };
+  begin_delete_user: { args: { user_id: string }; result: { paths: string[]; name: string } };
   update_settings: { args: { retention_days?: number; max_upload_mb?: number; require_approval?: boolean }; result: void };
   invite_lookup: { args: { token_hash: string }; result: { email: string; role: string; inviter: string; expires_at: string; state: "ok" | "used" | "expired" | "revoked" } | null };
   outbox_stuck_count: { args: Record<string, never>; result: number };

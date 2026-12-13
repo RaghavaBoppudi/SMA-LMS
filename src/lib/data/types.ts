@@ -110,7 +110,7 @@ export interface Announcement {
   course_id: string;
   title: string;
   body: string;
-  author_id: string;
+  author_id: string | null;
   created_at: string;
   emailed_at: string | null;
 }
@@ -172,7 +172,7 @@ export interface Grade {
   score: number;
   criterion_scores: Record<string, number> | null; // criterion id -> points
   feedback: string;
-  graded_by: string;
+  graded_by: string | null;
   graded_at: string;
   status: GradeStatus;
   approved_by: string | null;

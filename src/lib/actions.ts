@@ -369,6 +369,35 @@ export async function setStatus(userId: string, status: "active" | "deactivated"
     return status === "active" ? "They can sign in again" : "Deactivated. They’re signed out everywhere.";
   });
 }
+/** Delete an account: your own (from Settings) or, as an admin, anyone's (from People). */
+export async function deleteAccount(userId?: string): Promise<Result> {
+  const me = await getViewer();
+  if (!me) return { ok: false, error: "Sign in first." };
+  const id = userId ?? me.id;
+  const r = await run(async () => {
+    const db = await getDb();
+    const { paths, name } = await db.rpc("begin_delete_user", { user_id: id });
+    if (isMock()) {
+      const { mockDeleteUser } = await import("./data/mock");
+      await removeObjects("submissions", paths);
+      mockDeleteUser(id);
+    } else {
+      const { createAdminClient } = await import("./supabase/admin");
+      const admin = createAdminClient();
+      for (let i = 0; i < paths.length; i += 500) await admin.storage.from("submissions").remove(paths.slice(i, i + 500));
+      const { error } = await admin.auth.admin.deleteUser(id);
+      if (error) fail(`Couldn’t delete the sign-in: ${error.message}`);
+    }
+    return id === me.id ? "Your account is deleted" : `${name}’s account is deleted`;
+  });
+  if (r.ok && id === me.id) {
+    if (isMock()) (await cookies()).delete(DEMO_COOKIE);
+    else { const { createClient } = await import("./supabase/server"); await (await createClient()).auth.signOut().catch(() => null); }
+    return { ok: true, message: r.message, data: "/login" };
+  }
+  return r;
+}
+
 export async function updateSettings(s: { retention_days?: number; max_upload_mb?: number; require_approval?: boolean }) {
   return run(async () => {
     await (await getDb()).rpc("update_settings", s);

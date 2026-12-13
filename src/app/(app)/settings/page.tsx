@@ -2,7 +2,7 @@ import { getSettings, getSidebar, getViewer } from "@/lib/queries";
 import * as A from "@/lib/actions";
 import { SelectSave, Switch, ThemeSeg } from "@/components/client";
 import { Av, Hd, List, Row } from "@/components/ui";
-import { SignOutRow } from "@/components/views/SignOutRow";
+import { DeleteAccountRow, SignOutRow } from "@/components/views/SignOutRow";
 import { cap, TIME_ZONES } from "@/lib/format";
 
 export default async function Settings() {
@@ -64,7 +64,7 @@ export default async function Settings() {
         )}
       </List>
       <h2>Account</h2>
-      <List><SignOutRow /></List>
+      <List><SignOutRow /><DeleteAccountRow student={v.role === "student"} /></List>
     </div>
   );
 }

@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   sheet("Students", ["Course", "Student", "Status", "Requested"], enr.map((e) => [cname.get(e.course_id) ?? "", name.get(e.student_id) ?? "", e.status, e.requested_at.slice(0, 10)]));
   sheet("Grades", ["Course", "Assignment", "Student", "Submitted", "Late", "Score", "Out of", "Status", "Graded by"], subs.filter((s) => s.current_version > 0).map((s) => {
     const a = aMap.get(s.assignment_id)!, g = gMap.get(s.id);
-    return [cname.get(a.course_id) ?? "", a.title, name.get(s.student_id) ?? "", s.submitted_at?.slice(0, 16).replace("T", " ") ?? "", s.is_late ? "yes" : "", g?.score ?? null, a.points, g?.status ?? "ungraded", g ? name.get(g.graded_by) ?? "" : ""];
+    return [cname.get(a.course_id) ?? "", a.title, name.get(s.student_id) ?? "", s.submitted_at?.slice(0, 16).replace("T", " ") ?? "", s.is_late ? "yes" : "", g?.score ?? null, a.points, g?.status ?? "ungraded", g ? name.get(g.graded_by ?? "") ?? "" : ""];
   }));
   const buf = await wb.xlsx.writeBuffer();
   const file = (want === "all" ? "smelearn-everything" : courses[0].name.replace(/\W+/g, "-").toLowerCase()) + ".xlsx";

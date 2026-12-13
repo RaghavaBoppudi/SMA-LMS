@@ -21,9 +21,10 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   return { ...p, email: c?.email ?? "", phone: c?.phone ?? null };
 });
 
-async function names(db: Db, ids: string[]) {
-  const rows = ids.length ? await db.select("profiles", { id: uniq(ids) }) : [];
-  return new Map(rows.map((p) => [p.id, p.full_name]));
+async function names(db: Db, maybe: (string | null)[]) {
+  const ids = uniq(maybe.filter((x): x is string => !!x));
+  const rows = ids.length ? await db.select("profiles", { id: ids }) : [];
+  return new Map<string | null, string>(rows.map((p) => [p.id, p.full_name]));
 }
 
 export type CourseCard = Course & { domain: string; instructor: string; taken: number };

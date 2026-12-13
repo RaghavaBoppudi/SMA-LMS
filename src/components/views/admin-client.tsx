@@ -52,7 +52,7 @@ type Person = { kind: "user" | "invite"; id: string; name: string; email: string
 
 export function PersonRow({ p, me }: { p: Person; me: string }) {
   const [open, setOpen] = useState(false);
-  const [ask, setAsk] = useState<null | "deact" | "revoke">(null);
+  const [ask, setAsk] = useState<null | "deact" | "revoke" | "delete">(null);
   const [role, setRole] = useState(p.role);
   const { act, pending } = useAct();
   const label = p.name || p.email;
@@ -92,10 +92,14 @@ export function PersonRow({ p, me }: { p: Person; me: string }) {
                   {p.id === me && <small>You can’t change your own role.</small>}
                 </label>
                 {p.id !== me && (
-                  p.status === "active"
-                    ? <button type="button" className="btn d" onClick={() => setAsk("deact")}>Deactivate</button>
-                    : <button type="button" className="btn s" onClick={() => act(() => A.setStatus(p.id, "active"), { then: done })}>Reactivate</button>
+                  <div className="actions">
+                    {p.status === "active"
+                      ? <button type="button" className="btn s" onClick={() => setAsk("deact")}>Deactivate</button>
+                      : <button type="button" className="btn s" onClick={() => act(() => A.setStatus(p.id, "active"), { then: done })}>Reactivate</button>}
+                    <button type="button" className="btn d" onClick={() => setAsk("delete")}>Delete account</button>
+                  </div>
                 )}
+                {p.id === me && <small className="note" style={{ margin: 0 }}>To delete your own account, use Settings.</small>}
               </>
             ) : (
               <div className="actions">
@@ -107,6 +111,7 @@ export function PersonRow({ p, me }: { p: Person; me: string }) {
         </Sheet>
       )}
       {ask === "deact" && <Confirm title={`Deactivate ${label}?`} msg="They’re signed out everywhere and can’t sign in. Their work and grades are kept." ok="Deactivate" onClose={() => setAsk(null)} onOk={() => { setAsk(null); act(() => A.setStatus(p.id, "deactivated"), { then: done }); }} />}
+      {ask === "delete" && <Confirm title={`Delete ${label}’s account?`} msg={p.role === "student" ? "Their sign-in, enrollments, submissions, uploaded files and grades are deleted. This can’t be undone." : "Their sign-in is deleted and they’re taken off every course they grade. Grades they gave stay, without their name. This can’t be undone."} ok="Delete account" onClose={() => setAsk(null)} onOk={() => { setAsk(null); act(() => A.deleteAccount(p.id), { then: done }); }} />}
       {ask === "revoke" && <Confirm title="Cancel this invite?" msg={`The link sent to ${p.email} stops working.`} ok="Cancel invite" onClose={() => setAsk(null)} onOk={() => { setAsk(null); act(() => A.revokeInvite(p.id), { then: done }); }} />}
     </>
   );
