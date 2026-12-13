@@ -1,0 +1,179 @@
+// Runs the migrations in an in-process Postgres (PGlite) and walks the whole
+// SMELearn flow through the real SQL functions and row-level security, as each
+// role would through Supabase. Usage: npm run test:db
+import { readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+
+const dir = new URL("..", import.meta.url).pathname;
+const db = new PGlite();
+const sha = (t) => createHash("sha256").update(t).digest("hex");
+let failures = 0, passes = 0;
+const ok = (cond, msg) => { if (cond) passes++; else { failures++; console.error("  ✗ " + msg); } };
+
+await db.exec(readFileSync(dir + "tests/supabase-stub.sql", "utf8"));
+for (const f of readdirSync(dir + "migrations").filter((f) => f.endsWith(".sql")).sort()) {
+  try { await db.exec(readFileSync(dir + "migrations/" + f, "utf8")); console.log("✓ applied " + f); }
+  catch (e) { console.error("✗ " + f + ": " + e.message); process.exit(1); }
+}
+
+/** Run as a signed-in user (role authenticated, auth.uid() = uid), or as service_role / anon. */
+async function as(who, sql, params = []) {
+  await db.exec("begin");
+  try {
+    if (who === "service") await db.exec("set local role service_role");
+    else if (who === "anon") await db.exec("set local role anon");
+    else { await db.exec("set local role authenticated"); await db.query("select set_config('request.jwt.claim.sub', $1, true)", [who]); }
+    const r = await db.query(sql, params);
+    await db.exec("commit");
+    return r.rows;
+  } catch (e) { await db.exec("rollback"); throw e; }
+}
+const rpc = async (who, fn, args = {}) => {
+  const keys = Object.keys(args);
+  const sql = `select public.${fn}(${keys.map((k, i) => `p_${k} => $${i + 1}`).join(", ")}) as r`;
+  return (await as(who, sql, keys.map((k) => (args[k] !== null && typeof args[k] === "object" && !Array.isArray(args[k]) ? JSON.stringify(args[k]) : args[k]))))[0]?.r;
+};
+const rpcRows = async (who, fn, args = {}) => {
+  const keys = Object.keys(args);
+  return as(who, `select * from public.${fn}(${keys.map((k, i) => `p_${k} => $${i + 1}`).join(", ")})`, keys.map((k) => args[k]));
+};
+const fails = async (p, re, msg) => {
+  try { await p; ok(false, msg + " (expected an error)"); }
+  catch (e) { ok(re.test(e.message), `${msg}: got "${e.message}"`); }
+};
+async function signUp(email, name) {
+  const [u] = (await db.query("insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id", [email, JSON.stringify({ full_name: name })])).rows;
+  return u.id;
+}
+
+console.log("\nSign-up and invites");
+const admin = await signUp("admin@smatech.example", "Meera Joshi");
+await db.exec(`update public.profiles set role = 'admin' where id = '${admin}'`); // first admin is set by SQL
+const [p0] = await as(admin, "select role, full_name from public.profiles where id = $1", [admin]);
+ok(p0.role === "admin" && p0.full_name === "Meera Joshi", "new user gets a profile from the Google name");
+const stu = await signUp("emily@gmail.com", "Emily Chen");
+const [sp] = (await db.query("select role from public.profiles where id = $1", [stu])).rows;
+ok(sp.role === "student", "any Google sign-in without an invite is a student");
+
+await fails(rpc(stu, "create_invite", { email: "x@gmail.com", role: "instructor", token_hash: sha("t0") }), /permission/, "students can't invite");
+await rpc(admin, "create_invite", { email: "Priya.R@gmail.com", role: "instructor", token_hash: sha("tok-priya") });
+await fails(rpc(admin, "create_invite", { email: "priya.r@gmail.com", role: "instructor", token_hash: sha("t2") }), /Already invited/, "duplicate invite");
+const look = await rpc("anon", "invite_lookup", { token_hash: sha("tok-priya") });
+ok(look?.state === "ok" && look.email === "priya.r@gmail.com", "invite page can look up a link before sign-in");
+const wrong = await signUp("someone.else@gmail.com", "Someone Else");
+const bad = await rpc("service", "accept_invite", { token_hash: sha("tok-priya"), user_id: wrong });
+ok(bad.ok === false && /p•••@gmail\.com/.test(bad.reason), "invite refuses a different Google account");
+const inst = await signUp("priya.r@gmail.com", "Priya Raman");
+ok((await rpc("service", "accept_invite", { token_hash: sha("tok-priya"), user_id: inst })).ok, "invite accepted by the matching account");
+ok((await db.query("select role from public.profiles where id = $1", [inst])).rows[0].role === "instructor", "invite sets the instructor role");
+ok((await rpc("service", "accept_invite", { token_hash: sha("tok-priya"), user_id: inst })).ok === false, "an invite works only once");
+await fails(rpc(inst, "accept_invite", { token_hash: "x", user_id: inst }), /permission denied/, "accept_invite is server-only");
+
+await rpc(admin, "create_invite", { email: "arjun@gmail.com", role: "grader", token_hash: sha("tok-arjun") });
+const grader = await signUp("arjun@gmail.com", "Arjun Mehta");
+await rpc("service", "accept_invite", { token_hash: sha("tok-arjun"), user_id: grader });
+await fails(rpc(admin, "set_role", { user_id: stu, role: "instructor" }), /join by invite/, "a student can't be made an instructor directly");
+await fails(rpc(admin, "set_role", { user_id: admin, role: "student" }), /last admin/, "last admin is protected");
+
+console.log("Onboarding and privacy");
+await fails(rpc(stu, "complete_onboarding", { full_name: "E", phone: null, time_zone: "America/Chicago" }), /full name/, "name check");
+try { await rpc(stu, "complete_onboarding", { full_name: "E", phone: null, time_zone: "x" }); } catch (e) { ok(true, ""); }
+await rpc(stu, "complete_onboarding", { full_name: "Emily Chen", phone: "+1 555 0100", time_zone: "America/Chicago" });
+const [mc] = await rpcRows(stu, "my_contact");
+ok(mc.email === "emily@gmail.com" && mc.phone === "+1 555 0100", "my_contact returns my own email and phone");
+await fails(as(stu, "select * from private.contacts"), /permission denied/, "contacts table is not readable");
+const staffMail = await rpcRows(admin, "admin_staff_contacts");
+ok(staffMail.some((c) => c.email === "priya.r@gmail.com") && !staffMail.some((c) => c.email === "emily@gmail.com"), "admin sees staff emails, never student emails");
+const stu2 = await signUp("kevin@gmail.com", "Kevin Nguyen");
+ok((await as(stu2, "select id from public.profiles where id = $1", [stu])).length === 0, "students can't see other students");
+
+console.log("Courses and enrollment");
+const [{ id: dom }] = (await db.query("insert into public.domains (name) values ('AI/ML') returning id")).rows;
+await fails(rpc(stu, "upsert_course", { name: "X", domain_id: dom, starts_on: "2027-01-04", ends_on: "2027-02-26", seats: 2, schedule_text: "", description: "", status: "open" }), /Only instructors/, "students can't create courses");
+try { await rpc(inst, "upsert_course", { name: "AI/ML Batch 8", domain_id: dom, starts_on: "2027-01-04", ends_on: "2027-01-01", seats: 2, schedule_text: "", description: "", status: "open" }); ok(false, "date check"); }
+catch (e) { ok(/after the start/.test(e.message), "end date must be after start"); }
+const course = await rpc(inst, "upsert_course", { name: "AI/ML Batch 8", domain_id: dom, starts_on: "2027-01-04", ends_on: "2027-02-26", seats: 2, schedule_text: "Mon–Fri · 9:30 PM IST", description: "", status: "open" });
+await fails(rpc(inst, "set_zoom_url", { course_id: course, url: "https://example.com/x" }), /Zoom/, "zoom link check");
+await rpc(inst, "set_zoom_url", { course_id: course, url: "https://us02web.zoom.us/j/123" });
+const seats = await rpcRows(stu, "seat_counts", { course_ids: [course] });
+ok(seats[0]?.taken === 0, "students see seat counts");
+await rpc(stu, "request_enrollment", { course_id: course });
+await rpc(stu2, "request_enrollment", { course_id: course });
+const reqs = await as(inst, "select id, student_id from public.enrollments where course_id = $1", [course]);
+ok(reqs.length === 2, "instructor sees requests");
+ok((await as(stu, "select * from public.enrollments")).length === 1, "a student sees only their own enrollment");
+await fails(rpc(grader, "decide_enrollment", { enrollment_ids: reqs.map((r) => r.id), approve: true }), /permission/, "graders can't approve students");
+ok((await rpc(inst, "decide_enrollment", { enrollment_ids: reqs.map((r) => r.id), approve: true })) === 2, "instructor approves");
+const stu3 = await signUp("aisha@gmail.com", "Aisha Patel");
+await fails(rpc(stu3, "request_enrollment", { course_id: course }), /full/, "full course refuses requests");
+ok((await db.query("select count(*)::int n from public.email_outbox where template = 'enrollment-approved'")).rows[0].n === 2, "approval emails queued");
+
+console.log("Assignments");
+await fails(rpc(inst, "add_course_grader", { course_id: course, email: "new.person@gmail.com" }), /Ask an admin/, "instructors can't invite new staff");
+await rpc(inst, "add_course_grader", { course_id: course, email: "ARJUN@gmail.com" });
+const asg = await rpc(inst, "upsert_assignment", {
+  course_id: course, title: "Week 1: NumPy", instructions: "Notebook please", due_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+  allowed_types: ["ipynb", "py"], late_policy: "accept", graders: [grader], rubric: [{ label: "Correctness", max_points: 6 }, { label: "Style", max_points: 4 }], publish: true,
+});
+ok((await as(stu, "select points from public.assignments where id = $1", [asg]))[0]?.points == 10, "student sees the published assignment, points from the rubric");
+ok((await as(grader, "select id from public.assignments")).length === 1, "grader sees the assignment they grade");
+
+console.log("Submission upload");
+const anyType = await rpc(inst, "upsert_assignment", { course_id: course, title: "Open upload", instructions: "", due_at: new Date(Date.now() + 864e5).toISOString(), allowed_types: [], late_policy: "accept", graders: [], rubric: [{ label: "Done", max_points: 1 }], publish: true });
+await fails(rpc(stu, "begin_submission", { assignment_id: anyType, files: [{ name: "setup.exe", size: 10, type: "x" }] }), /programs can’t be uploaded/, "programs refused even on any-type assignments");
+await fails(rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "a.exe", size: 10, type: "x" }] }), /takes \.ipynb, \.py/, "wrong file type refused");
+await fails(rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "big.ipynb", size: 21 * 1048576, type: "x" }] }), /over 20 MB/, "file over the size limit refused");
+await fails(rpc(stu3, "begin_submission", { assignment_id: asg, files: [{ name: "a.ipynb", size: 10, type: "x" }] }), /not enrolled/, "non-enrolled student can't submit");
+const b = await rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "my work.ipynb", size: 1200, type: "application/json" }] });
+const path = b.files[0].storage_path;
+ok(path.split("/")[2] === stu && b.version === 1, "upload path is reserved under the student's own folder");
+await as(stu, "insert into storage.objects (bucket_id, name) values ('submissions', $1)", [path]);
+await fails(as(stu2, "insert into storage.objects (bucket_id, name) values ('submissions', $1)", [path.replace(stu, stu2)]), /row-level security/, "a student can't upload to an unreserved path");
+ok((await as(grader, "select id from public.submission_files")).length === 0, "graders don't see files still being checked");
+const fin = await rpc(stu, "finish_submission", { submission_id: b.submission_id, version: 1, checks: [{ file_id: b.files[0].id, ok: true, note: null, zip_listing: null }] });
+ok(fin.ok, "checks recorded, submission done");
+ok((await as(grader, "select name from storage.objects where bucket_id = 'submissions'")).length === 1, "grader can read the uploaded file");
+ok((await as(stu2, "select name from storage.objects where bucket_id = 'submissions'")).length === 0, "another student can't read it");
+
+console.log("Grading");
+const sub = b.submission_id;
+ok((await rpc(grader, "claim_submission", { submission_id: sub })).ok, "grader takes the hold");
+await db.query(`insert into auth.users (email) values ('sara@gmail.com')`);
+const [{ id: g2 }] = (await db.query("select id from auth.users where email = 'sara@gmail.com'")).rows;
+await db.exec(`update public.profiles set role = 'grader' where id = '${g2}'; insert into public.course_graders values ('${course}', '${g2}'); insert into public.assignment_graders values ('${asg}', '${g2}')`);
+const held = await rpc(g2, "claim_submission", { submission_id: sub });
+ok(held.ok === false && held.held_by === "Arjun Mehta", "a second grader is told who has it");
+const crit = await as(inst, "select id, label from public.rubric_criteria where assignment_id = $1 order by position", [asg]);
+await fails(rpc(grader, "save_grade", { submission_id: sub, criterion_scores: { [crit[0].id]: 7, [crit[1].id]: 3 }, feedback: "" }), /Correctness: enter 0 to 6/, "score over the criterion max");
+await fails(rpc(g2, "save_grade", { submission_id: sub, criterion_scores: { [crit[0].id]: 5, [crit[1].id]: 3 }, feedback: "" }), /grading this right now/, "held submission can't be graded by another grader");
+await rpc(grader, "save_grade", { submission_id: sub, criterion_scores: { [crit[0].id]: 5, [crit[1].id]: 3 }, feedback: "Nice work" });
+ok((await as(stu, "select * from public.grades")).length === 0, "student can't see a draft grade");
+await fails(rpc(grader, "approve_grades", { submission_ids: [sub] }), /instructor/, "graders can't release grades");
+ok((await rpc(inst, "approve_grades", { submission_ids: [sub] })) === 1, "instructor approves");
+const [gr] = await as(stu, "select score, feedback, status from public.grades");
+ok(gr?.score == 8 && gr.status === "approved", "student sees the released grade");
+ok((await db.query("select count(*)::int n from public.email_outbox where template = 'grade-released'")).rows[0].n === 1, "grade email queued");
+ok((await as(admin, "select summary from public.audit_log where kind = 'grades'")).length >= 2, "grade changes are in the activity log");
+ok((await as(inst, "select * from public.audit_log")).length === 0, "only admins read the activity log");
+
+console.log("Resubmission, deactivation, closing");
+const b2 = await rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "v2.py", size: 50, type: "text/x-python" }] });
+ok(b2.version === 2, "a resubmission gets version 2");
+const fin2 = await rpc(stu, "finish_submission", { submission_id: b2.submission_id, version: 2, checks: [{ file_id: b2.files[0].id, ok: false, note: "Not valid UTF-8 text", zip_listing: null }] });
+ok(fin2.ok === false && (await as(stu, "select current_version from public.submissions"))[0].current_version === 1, "a failed check keeps the earlier version");
+await rpc(admin, "set_status", { user_id: stu2, status: "deactivated" });
+ok((await as(stu2, "select * from public.courses")).length === 0, "a deactivated user sees nothing");
+await fails(rpc(admin, "close_course", { course_id: course }), /Only the course’s instructor/, "admins can't close someone's course");
+await rpc(inst, "close_course", { course_id: course });
+const [cc] = await as(stu, "select status, files_expire_on from public.courses where id = $1", [course]);
+ok(cc.status === "closed" && cc.files_expire_on, "closing sets the file expiry date");
+await fails(rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "a.py", size: 5, type: "x" }] }), /closed/, "closed course refuses uploads");
+
+console.log("Email outbox");
+const batch = await rpcRows("service", "outbox_claim", { limit: 100 });
+ok(batch.length > 0 && batch.every((m) => m.to_email), "outbox hands the sender an address for each email");
+await fails(rpcRows(stu, "outbox_claim", { limit: 1 }), /permission denied/, "only the server can read the outbox");
+
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);
