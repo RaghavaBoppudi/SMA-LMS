@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMELearn prototype</title>
+<meta name="claude:search" content="A clickable prototype of a calm learning portal (light and dark) with four roles: student, grader, instructor and admin. Switch roles, enroll in courses, upload assignments, grade in a shared queue, approve grades and manage users, with every button wired to a realistic result. Styled after Apple’s interface guidelines with an orange accent. Also called an LMS demo, course portal mockup or interactive wireframe.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/icons.css">
+<link rel="stylesheet" href="css/theme.css">   <!-- every colour, light + dark -->
+<link rel="stylesheet" href="css/styles.css">  <!-- layout and components, no colours -->
+<script src="js/theme.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div id="layer"></div>
+<script src="js/data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/views/student.js"></script>
+<script src="js/views/settings.js"></script>
+<script src="js/views/grader.js"></script>
+<script src="js/views/instructor.js"></script>
+<script src="js/views/admin.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/events.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
