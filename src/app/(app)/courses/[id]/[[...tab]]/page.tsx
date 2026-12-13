@@ -1,0 +1,62 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { courseFor, getViewer } from "@/lib/queries";
+import { ActBtn, TopBar } from "@/components/client";
+import { Banner, Empty, Hd } from "@/components/ui";
+import { requestEnrollment, withdrawRequest } from "@/lib/actions";
+import { fmtRange } from "@/lib/format";
+import * as T from "@/components/views/course-tabs";
+
+const STUDENT_TABS = [["home", "Home"], ["assignments", "Assignments"], ["files", "Files"], ["announcements", "Announcements"], ["grades", "Grades"]] as const;
+const STAFF_TABS = [["home", "Home"], ["assignments", "Assignments"], ["sessions", "Sessions"], ["files", "Files"], ["announcements", "Announcements"], ["grades", "Grades"], ["people", "People"]] as const;
+
+export default async function CoursePage({ params, searchParams }: { params: Promise<{ id: string; tab?: string[] }>; searchParams: Promise<Record<string, string>> }) {
+  const { id, tab: t } = await params;
+  const sp = await searchParams;
+  const v = (await getViewer())!;
+  if (v.role === "grader") redirect(`/grade/${id}`);
+  const cv = await courseFor(v, id);
+  if (!cv) notFound();
+  const { course: c, teaches, adminView, enrolled } = cv;
+  const back = { href: "/courses", label: "Courses" };
+
+  if (!teaches && !enrolled) {
+    return (
+      <div className="wrapc">
+        <TopBar back={back} title={c.name} />
+        <Hd t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}`} eye={c.domain} />
+        <Empty ic="lock" t={cv.enrollment?.status === "requested" ? "Waiting for approval" : "You’re not in this course"} s={cv.enrollment?.status === "requested" ? `${c.instructor} will approve your request soon.` : c.status === "open" ? "Request a seat and your instructor will approve it." : "This course isn’t taking new students."}>
+          {cv.enrollment?.status === "requested" ? <ActBtn action={withdrawRequest.bind(null, c.id)} label="Withdraw request" cls="s" />
+            : c.status === "open" ? <ActBtn action={requestEnrollment.bind(null, c.id)} label="Request to join" /> : null}
+        </Empty>
+      </div>
+    );
+  }
+
+  const tabs = teaches ? STAFF_TABS : STUDENT_TABS;
+  const tab = (t?.[0] ?? "home") as (typeof STAFF_TABS)[number][0];
+  if (!tabs.some(([k]) => k === tab)) notFound();
+  const ctx = { v, cv, sp };
+  const body = {
+    home: () => <T.Home {...ctx} />,
+    assignments: () => <T.Assignments {...ctx} />,
+    sessions: () => <T.Sessions {...ctx} />,
+    files: () => <T.Files {...ctx} />,
+    announcements: () => <T.Announcements {...ctx} />,
+    grades: () => <T.Grades {...ctx} />,
+    people: () => <T.People {...ctx} />,
+  }[tab]();
+
+  return (
+    <div className="wrapc">
+      <TopBar back={back} title={c.name} />
+      <Hd t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}${c.status === "closed" ? " · closed" : ""}`} eye={c.domain} />
+      <nav className="tabs" aria-label="Course">
+        {tabs.map(([k, l]) => <Link key={k} href={`/courses/${c.id}${k === "home" ? "" : "/" + k}`} aria-current={k === tab ? "page" : undefined}>{l}</Link>)}
+      </nav>
+      {adminView && <Banner n>You’re viewing {c.instructor}’s course as an admin. Changes are recorded in the activity log.</Banner>}
+      {c.status === "closed" && <Banner n icon="lock">This course is closed and read-only.{c.files_expire_on ? ` Uploaded files are deleted after ${c.files_expire_on}.` : ""}</Banner>}
+      {body}
+    </div>
+  );
+}

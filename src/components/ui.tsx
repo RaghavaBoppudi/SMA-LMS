@@ -1,0 +1,102 @@
+// Ports of the prototype's helpers in core.js: ROW, LIST, PILL, BTN, EMPTY, HD,
+// SEG, AV, EXT. Same markup and class names, so styles.css applies unchanged.
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { initials, tagColor } from "@/lib/format";
+
+export const I = ({ n, style }: { n: string; style?: React.CSSProperties }) => (
+  <i className="f7-icons" aria-hidden="true" style={style}>{n}</i>
+);
+
+export const Av = ({ n, size = 30 }: { n: string; size?: number }) => (
+  <span className="av" style={{ background: tagColor(n), width: size, height: size, fontSize: Math.round(size * 0.4) }}>{initials(n)}</span>
+);
+
+export const Pill = ({ children, c = "" }: { children: ReactNode; c?: "" | "o" | "g" | "r" }) => <span className={`pill ${c}`}>{children}</span>;
+
+export const Ext = ({ k, cls = "ok" }: { k: string; cls?: "ok" | "no" }) => <span className={`ext ${cls}`}>{k}</span>;
+
+/** Link styled as a button. Use <button className="btn …"> for actions. */
+export const BtnLink = ({ href, children, cls = "p", icon, target }: { href: string; children: ReactNode; cls?: string; icon?: string; target?: string }) => (
+  <Link href={href} className={`btn ${cls}`} target={target} rel={target ? "noopener" : undefined}>
+    {icon && <I n={icon} />}
+    {children}
+  </Link>
+);
+
+export function Row({ t, s, ic, ict = "", rt, href, onClick, button, chev, dim, av, className = "" }: {
+  t: ReactNode; s?: ReactNode; ic?: string; ict?: "" | "o" | "g"; rt?: ReactNode; href?: string; onClick?: () => void; button?: boolean; chev?: boolean; dim?: boolean; av?: string; className?: string;
+}) {
+  const showChev = chev ?? !!(href || onClick || button);
+  const inner = (
+    <>
+      {av ? <Av n={av} size={32} /> : ic ? <span className={`ico ${ict}`}><I n={ic} /></span> : null}
+      <span className="tx">
+        <span className="t1" style={{ display: "block" }}>{t}</span>
+        {s ? <span className="t2" style={{ display: "block" }}>{s}</span> : null}
+      </span>
+      <span className="rt">
+        {rt}
+        {showChev && <i className="f7-icons chev">chevron_right</i>}
+      </span>
+    </>
+  );
+  const cls = `row${ic || av ? " ic" : ""}${dim ? " dim" : ""} ${className}`;
+  if (href) return <Link href={href} className={cls}>{inner}</Link>;
+  if (onClick || button) return <button type="button" className={cls} onClick={onClick}>{inner}</button>;
+  return <div className={cls}>{inner}</div>;
+}
+
+export const List = ({ children }: { children: ReactNode }) => <div className="list">{children}</div>;
+
+export const Hd = ({ t, s, eye }: { t: ReactNode; s?: ReactNode; eye?: ReactNode }) => {
+  const parts = [eye, s].filter(Boolean);
+  return (
+    <div className="hd">
+      <h1>{t}</h1>
+      <p>{parts.length ? parts.map((p, i) => <span key={i}>{i ? " · " : ""}{p}</span>) : " "}</p>
+    </div>
+  );
+};
+
+export const Empty = ({ ic, t, s, children }: { ic: string; t: ReactNode; s?: ReactNode; children?: ReactNode }) => (
+  <div className="card empty">
+    <I n={ic} />
+    <b>{t}</b>
+    <div>{s}</div>
+    {children ? <div className="mt2">{children}</div> : null}
+  </div>
+);
+
+/** Segmented filter. Each option is a link that sets ?{name}=value, so it renders on the server and survives a refresh. */
+export function Seg({ name, opts, cur, base, extra = {} }: { name: string; opts: [string, string][]; cur: string; base: string; extra?: Record<string, string> }) {
+  return (
+    <div className="seg" role="group">
+      {opts.map(([v, l]) => {
+        const q = new URLSearchParams({ ...extra, [name]: v });
+        return (
+          <Link key={v} href={`${base}?${q}`} aria-pressed={v === cur} replace scroll={false}>{l}</Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export const SecH = ({ t, children }: { t: ReactNode; children?: ReactNode }) => (
+  <div className="sec-h"><h2>{t}</h2>{children}</div>
+);
+
+export const Banner = ({ children, n, icon = "info_circle" }: { children: ReactNode; n?: boolean; icon?: string }) => (
+  <div className={`banner${n ? " n" : ""}`}><I n={icon} /><span>{children}</span></div>
+);
+
+/** A labelled form field with a slot for its error (filled by SheetForm). */
+export const Fl = ({ label, name, hint, children, opt }: { label: ReactNode; name?: string; hint?: ReactNode; children: ReactNode; opt?: boolean }) => (
+  <label className="fl">
+    <span>{label}{opt && <span style={{ fontWeight: 400 }}> (optional)</span>}</span>
+    {children}
+    {name && <div className="err" data-err={name} />}
+    {hint && <small>{hint}</small>}
+  </label>
+);

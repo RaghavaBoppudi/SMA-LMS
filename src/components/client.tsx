@@ -1,0 +1,303 @@
+"use client";
+// Interactive pieces from the prototype: toasts, sheets, confirm dialogs,
+// action buttons, switches, the theme picker and the top bar.
+
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import type { Result } from "@/lib/actions";
+import { I } from "./ui";
+
+// ---------------- toasts ----------------
+type ToastMsg = { msg: string; icon?: string; link?: { href: string; label: string } };
+export const toast = (msg: string, icon?: string, link?: ToastMsg["link"]) =>
+  window.dispatchEvent(new CustomEvent<ToastMsg>("smelearn:toast", { detail: { msg, icon, link } }));
+
+export function Toaster() {
+  const [t, setT] = useState<(ToastMsg & { k: number; in: boolean }) | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<ToastMsg>).detail;
+      const k = Date.now();
+      setT({ ...d, k, in: false });
+      requestAnimationFrame(() => requestAnimationFrame(() => setT((x) => (x && x.k === k ? { ...x, in: true } : x))));
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        setT((x) => (x && x.k === k ? { ...x, in: false } : x));
+        setTimeout(() => setT((x) => (x && x.k === k ? null : x)), 300);
+      }, d.link ? 9000 : 3800);
+    };
+    window.addEventListener("smelearn:toast", on);
+    const flash = sessionStorage.getItem("smelearn:flash");
+    if (flash) { sessionStorage.removeItem("smelearn:flash"); setTimeout(() => toast(flash), 50); }
+    return () => window.removeEventListener("smelearn:toast", on);
+  }, []);
+  return (
+    <div className="toasts" aria-live="polite">
+      {t && (
+        <div className={`toast${t.in ? " in" : ""}`}>
+          <I n={t.icon ?? "checkmark_circle_fill"} />
+          <span>{t.msg}</span>
+          {t.link && <a href={t.link.href} style={{ color: "var(--inverse-acc)", fontWeight: 600 }}>{t.link.label}</a>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Show a result: toast its message or error. Returns true on success. */
+export function useAct() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const act = (p: () => Promise<Result>, o: { go?: boolean; then?: (r: Result) => void; quiet?: boolean } = {}) =>
+    new Promise<Result>((resolve) =>
+      start(async () => {
+        const r = await p();
+        if (!r.ok) toast(r.error, "exclamationmark_circle");
+        else {
+          if (o.go && typeof r.data === "string") {
+            router.push(r.data);
+            if (r.message) toast(r.message);
+          } else if (r.message && !o.quiet) toast(r.message);
+          o.then?.(r);
+        }
+        resolve(r);
+      }),
+    );
+  return { act, pending };
+}
+
+// ---------------- overlays ----------------
+function Layer({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    requestAnimationFrame(() => setShown(true));
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, [onClose]);
+  return createPortal(
+    <div className={`scrim${shown ? " in" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>{children}</div>,
+    document.body,
+  );
+}
+
+export function Sheet({ title, ok, onOk, onClose, children, danger, disabled, busy }: {
+  title: string; ok: string; onOk: () => void; onClose: () => void; children: ReactNode; danger?: boolean; disabled?: boolean; busy?: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setTimeout(() => (box.current?.querySelector("input:not([readonly]):not([type=hidden]),select,textarea") as HTMLElement | null)?.focus(), 60);
+  }, []);
+  return (
+    <Layer onClose={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={box}>
+        <div className="sh">
+          <button className="btn t" type="button" onClick={onClose}>Cancel</button>
+          <b>{title}</b>
+          <button className={`btn ${danger ? "dd" : "p"} sm`} type="button" onClick={onOk} disabled={disabled || busy}>
+            {busy ? <span className="spin" /> : ok}
+          </button>
+        </div>
+        <div className="sb">{children}</div>
+      </div>
+    </Layer>
+  );
+}
+
+export function Confirm({ title, msg, ok, red = true, onOk, onClose }: { title: string; msg: string; ok: string; red?: boolean; onOk: () => void; onClose: () => void }) {
+  return (
+    <Layer onClose={onClose}>
+      <div className="sheet alert" role="alertdialog" aria-modal="true" aria-label={title}>
+        <div className="sb"><h3>{title}</h3><p>{msg}</p></div>
+        <div className="ab">
+          <button type="button" onClick={onClose} autoFocus>Cancel</button>
+          <button type="button" className={red ? "red" : ""} onClick={onOk}>{ok}</button>
+        </div>
+      </div>
+    </Layer>
+  );
+}
+
+type Trigger = { label: ReactNode; cls?: string; icon?: string; aria?: string };
+const TriggerBtn = ({ t, onClick, busy }: { t: Trigger; onClick: () => void; busy?: boolean }) => (
+  <button type="button" className={`btn ${t.cls ?? "p"}`} onClick={onClick} aria-label={t.aria} disabled={busy}>
+    {busy ? <span className="spin" /> : <>{t.icon && <I n={t.icon} />}{t.label}</>}
+  </button>
+);
+
+/** A button that opens a sheet holding a form; Save sends the form to a Server Action. */
+export function SheetForm({ trigger, title, ok, action, children, danger, go, row }: {
+  trigger: Trigger; title: string; ok: string; action: (f: FormData) => Promise<Result>; children: ReactNode; danger?: boolean; go?: boolean; row?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const { act, pending } = useAct();
+  const submit = async () => {
+    const f = form.current!;
+    f.querySelectorAll(".bad").forEach((x) => x.classList.remove("bad"));
+    f.querySelectorAll("[data-err]").forEach((x) => (x.innerHTML = ""));
+    setErr("");
+    const r = await new Promise<Result>((res) => {
+      act(() => action(new FormData(f)), { go, quiet: false }).then(res);
+    });
+    if (r.ok) return setOpen(false);
+    const el = r.field ? (f.querySelector(`[name="${r.field}"]`) as HTMLElement | null) : null;
+    if (el) {
+      el.classList.add("bad");
+      const e = f.querySelector(`[data-err="${r.field}"]`);
+      if (e) e.textContent = r.error;
+      el.focus();
+    } else setErr(r.error);
+  };
+  return (
+    <>
+      {row ? <span onClick={() => setOpen(true)} style={{ display: "contents" }}>{row}</span> : <TriggerBtn t={trigger} onClick={() => setOpen(true)} />}
+      {open && (
+        <Sheet title={title} ok={ok} danger={danger} busy={pending} onOk={submit} onClose={() => setOpen(false)}>
+          <form ref={form} className="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+            {err && <div className="err">{err}</div>}
+            {children}
+            <button type="submit" hidden />
+          </form>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** A button that runs a Server Action, optionally after a confirm dialog. */
+export function ActBtn({ action, label, cls = "p", icon, confirm, go, disabled }: {
+  action: () => Promise<Result>; label: ReactNode; cls?: string; icon?: string; go?: boolean; disabled?: boolean;
+  confirm?: { title: string; msg: string; ok: string; red?: boolean };
+}) {
+  const [ask, setAsk] = useState(false);
+  const { act, pending } = useAct();
+  const run = () => { setAsk(false); act(action, { go }); };
+  return (
+    <>
+      <button type="button" className={`btn ${cls}`} disabled={disabled || pending} onClick={() => (confirm ? setAsk(true) : run())}>
+        {pending ? <span className="spin" /> : <>{icon && <I n={icon} />}{label}</>}
+      </button>
+      {ask && confirm && <Confirm {...confirm} onOk={run} onClose={() => setAsk(false)} />}
+    </>
+  );
+}
+
+/** Info sheet with a Done button. */
+export function InfoSheet({ trigger, title, children, row }: { trigger?: Trigger; title: string; children: ReactNode; row?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {row ? <span onClick={() => setOpen(true)} style={{ display: "contents" }}>{row}</span> : <TriggerBtn t={trigger!} onClick={() => setOpen(true)} />}
+      {open && <Sheet title={title} ok="Done" onOk={() => setOpen(false)} onClose={() => setOpen(false)}>{children}</Sheet>}
+    </>
+  );
+}
+
+// ---------------- small controls ----------------
+export function Switch({ on, label, action }: { on: boolean; label: string; action: (v: boolean) => Promise<Result> }) {
+  const [v, setV] = useState(on);
+  const { act } = useAct();
+  return <button type="button" className="sw" role="switch" aria-checked={v} aria-label={label} onClick={() => { setV(!v); act(() => action(!v)); }} />;
+}
+
+export function SelectSave({ value, options, action, label, style }: { value: string; options: [string, string][]; action: (v: string) => Promise<Result>; label: string; style?: React.CSSProperties }) {
+  const { act } = useAct();
+  return (
+    <select className="inp" aria-label={label} defaultValue={value} style={{ height: 34, width: "auto", fontSize: 14, ...style }} onChange={(e) => act(() => action(e.target.value))}>
+      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
+}
+
+export function ThemeSeg() {
+  const [pref, setPref] = useState<string>("dark");
+  useEffect(() => { try { setPref(localStorage.getItem("smelearn-theme") || "dark"); } catch {} }, []);
+  const set = (v: string) => {
+    setPref(v);
+    try { localStorage.setItem("smelearn-theme", v); } catch {}
+    const dark = v === "dark" || (v === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  };
+  return (
+    <div className="seg" role="group" aria-label="Theme">
+      {[["light", "Light"], ["dark", "Dark"], ["system", "Automatic"]].map(([v, l]) => (
+        <button key={v} type="button" aria-pressed={pref === v} onClick={() => set(v)}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Sticky top bar: back link and a title that fades in on scroll. */
+export function TopBar({ back, title }: { back?: { href: string; label: string }; title?: string }) {
+  const [sc, setSc] = useState(false);
+  useEffect(() => {
+    const on = () => setSc(scrollY > 40);
+    on();
+    addEventListener("scroll", on, { passive: true });
+    return () => removeEventListener("scroll", on);
+  }, []);
+  return (
+    <div className={`top${sc ? " sc" : ""}`}>
+      {back && <Link className="back" href={back.href}><I n="chevron_left" />{back.label}</Link>}
+      <span className="tt">{title}</span>
+      <span className="sp" />
+    </div>
+  );
+}
+
+export type NavItem = { href: string; icon: string; label: string; count?: number; dot?: string; match?: string[]; section?: boolean };
+
+/** Sidebar and mobile tab bar links; highlights the current page. */
+export function NavLinks({ items, variant }: { items: NavItem[]; variant: "side" | "tab" }) {
+  const path = usePathname();
+  const best = items
+    .map((it, i) => ({ i, len: it.section ? -1 : [it.href, ...(it.match ?? [])].filter((m) => (m === "/" ? path === "/" : path === m || path.startsWith(m + "/"))).reduce((a, m) => Math.max(a, m.length), -1) }))
+    .sort((a, b) => b.len - a.len)[0];
+  const cur = best && best.len >= 0 ? best.i : -1;
+  return (
+    <>
+      {items.map((it, i) =>
+        it.section ? (
+          <div key={"s" + i} className="lab">{it.label}</div>
+        ) : variant === "side" ? (
+          <Link key={it.href + i} href={it.href} className="ni" aria-current={i === cur ? "page" : undefined}>
+            {it.dot ? <span className="dot" style={{ background: it.dot }} /> : <I n={it.icon} />}
+            {it.label}
+            {it.count ? <span className="cnt">{it.count}</span> : null}
+          </Link>
+        ) : (
+          <Link key={it.href + i} href={it.href} aria-current={i === cur ? "page" : undefined}>
+            <I n={it.icon} />{it.label}
+          </Link>
+        ),
+      )}
+    </>
+  );
+}
+
+/** Live search box that updates ?q= in the address. */
+export function SearchBox({ placeholder, value }: { placeholder: string; value: string }) {
+  const router = useRouter();
+  const path = usePathname();
+  const [q, setQ] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const u = new URL(location.href);
+      if (q) u.searchParams.set("q", q); else u.searchParams.delete("q");
+      if (u.search !== location.search) router.replace(path + u.search, { scroll: false });
+    }, 200);
+    return () => clearTimeout(t);
+  }, [q, path, router]);
+  return (
+    <label style={{ position: "relative", display: "block", marginBottom: 14 }}>
+      <span className="vh">Search people</span>
+      <i className="f7-icons" style={{ position: "absolute", left: 14, top: 12, fontSize: 18, color: "var(--ink3)" }}>search</i>
+      <input className="inp" style={{ paddingLeft: 40 }} placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} />
+    </label>
+  );
+}
