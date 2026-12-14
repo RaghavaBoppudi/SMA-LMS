@@ -39,7 +39,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
         <div className="card pad">
           <div className="eyebrow" style={{ color: "var(--green)" }}><I n="checkmark_seal_fill" /> Graded</div>
           <div style={{ font: "600 40px/1 var(--display)", letterSpacing: "-.035em", fontVariantNumeric: "tabular-nums", margin: "6px 0 4px" }}>
-            {g.score}<span style={{ fontSize: 22, color: "var(--ink2)" }}>/{a.points}</span>
+            {g.score}<span style={{ fontSize: 22, color: "var(--ink2)" }}>/{a.points}</span><span style={{ fontSize: 15, color: "var(--ink2)", marginLeft: 10, letterSpacing: 0 }}>{Math.round((g.score / a.points) * 100)}%</span>
           </div>
           {g.feedback && <p style={{ margin: "10px 0 0", whiteSpace: "pre-wrap" }}>{g.feedback}</p>}
         </div>

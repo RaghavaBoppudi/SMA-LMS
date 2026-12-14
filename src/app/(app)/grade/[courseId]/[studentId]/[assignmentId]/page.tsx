@@ -4,7 +4,7 @@ import { claimSubmission } from "@/lib/actions";
 import { readObject } from "@/lib/storage";
 import type { SubmissionFile } from "@/lib/data/types";
 import { TopBar } from "@/components/client";
-import { Banner, BtnLink, Empty, Hd, I } from "@/components/ui";
+import { Banner, BtnLink, Empty, Hd, I, GradeBadge } from "@/components/ui";
 import { GradeForm, PreviewTabs } from "@/components/views/GradeForm";
 import { firstName, fmtSize, fmtWhen } from "@/lib/format";
 
@@ -84,7 +84,7 @@ export default async function GradePage({ params }: { params: Promise<{ courseId
       <div className="gv">
         {tabs.length ? <PreviewTabs tabs={tabs} /> : <Empty ic="doc" t="No files" s="This submission has no files that passed checks." />}
         {held || (!d.teaches && approved) ? (
-          <div className="card pad"><p style={{ margin: 0 }}>{approved ? `Released: ${g!.score}/${a.points}.` : "Grading is locked while another grader has it."}</p></div>
+          <div className="card pad"><p style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>{approved ? <>Released grade <GradeBadge score={g!.score} points={a.points} /></> : "Grading is locked while another grader has it."}</p></div>
         ) : (
           <GradeForm submissionId={s.id} points={a.points} student={stu} teaches={d.teaches} isDraft={g?.status === "draft"}
             rubric={d.rubric.map((r) => ({ id: r.id, label: r.label, max: r.max_points }))} initial={g?.criterion_scores ?? null} feedback={g?.feedback ?? ""}

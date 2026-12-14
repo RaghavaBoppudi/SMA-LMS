@@ -436,7 +436,7 @@ Submitted files can be downloaded by the student who sent them, by the assignmen
 
 ### Gradebook
 
-The instructor's Grades tab is a table of students by assignments. Each submitted cell shows the score (or Ungraded) and a **View** button that opens the submission with its files, preview and grade. Cells read "Not submitted" before the due date and "Missing" after it.
+The instructor's Grades tab is a table of students by assignments. Each submitted cell shows the grade as a badge such as "9 / 10", green at 80% or more, amber from 60%, red below, and outlined while still a draft (or Ungraded) and a **View** button that opens the submission with its files, preview and grade. The same grade badge is used on the student's Grades pages and the submissions list; the Excel export keeps plain numbers. Cells read "Not submitted" before the due date and "Missing" after it.
 
 ### Closing a course
 

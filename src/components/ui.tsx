@@ -13,6 +13,17 @@ export const Av = ({ n, size = 30 }: { n: string; size?: number }) => (
   <span className="av" style={{ background: tagColor(n), width: size, height: size, fontSize: Math.round(size * 0.4) }}>{initials(n)}</span>
 );
 
+/** A score shown as a grade: "9 / 10" in a pill tinted by percentage; drafts are outlined. */
+export function GradeBadge({ score, points, draft, big }: { score: number; points: number; draft?: boolean; big?: boolean }) {
+  const pct = points > 0 ? score / points : 0;
+  const band = draft ? "draft" : pct >= 0.8 ? "hi" : pct >= 0.6 ? "mid" : "lo";
+  return (
+    <span className={`gb ${band}${big ? " big" : ""}`} title={`${draft ? "Draft grade" : "Grade"}: ${score} out of ${points} (${Math.round(pct * 100)}%)`}>
+      <b>{score}</b><span>/ {points}</span>
+    </span>
+  );
+}
+
 export const Pill = ({ children, c = "" }: { children: ReactNode; c?: "" | "o" | "g" | "r" }) => <span className={`pill ${c}`}>{children}</span>;
 
 export const Ext = ({ k, cls = "ok" }: { k: string; cls?: "ok" | "no" }) => <span className={`ext ${cls}`}>{k}</span>;

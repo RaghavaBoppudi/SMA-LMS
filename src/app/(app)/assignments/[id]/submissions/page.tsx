@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getViewer, submissionsFor } from "@/lib/queries";
 import { approveGrades } from "@/lib/actions";
 import { ActBtn, TopBar } from "@/components/client";
-import { Empty, Hd, List, Pill, Row, Seg } from "@/components/ui";
+import { Empty, Hd, List, Pill, Row, Seg, GradeBadge } from "@/components/ui";
 import { GradersSheet } from "@/components/views/GradersSheet";
 import { fmtDue, fmtWhen } from "@/lib/format";
 
@@ -48,7 +48,7 @@ export default async function SubmissionsPage({ params, searchParams }: { params
           {shown.map((r) => (
             <Row key={r.studentId} t={r.name} av={r.name}
               s={r.sub ? `Submitted ${fmtWhen(r.sub.submitted_at!, IST)}${r.sub.is_late ? " · late" : ""}${r.gradedBy ? " · " + r.gradedBy : ""}${r.heldBy ? ` · ${r.heldBy} is grading` : ""}` : past ? "Didn’t submit" : "Not submitted yet"}
-              rt={r.grade?.status === "draft" ? <><b className="draft">{r.grade.score}</b><Pill c="o">Draft</Pill></> : r.grade ? <><b style={{ color: "var(--ink)" }}>{r.grade.score}</b><Pill c="g">Released</Pill></> : r.sub ? <Pill>Ungraded</Pill> : null}
+              rt={r.grade?.status === "draft" ? <><GradeBadge score={r.grade.score} points={a.points} draft /><Pill c="o">Draft</Pill></> : r.grade ? <><GradeBadge score={r.grade.score} points={a.points} /><Pill c="g">Released</Pill></> : r.sub ? <Pill>Ungraded</Pill> : null}
               href={r.sub ? `/grade/${c.id}/${r.studentId}/${a.id}` : undefined} chev={!!r.sub} />
           ))}
         </List>

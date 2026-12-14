@@ -4,7 +4,7 @@ import type { Viewer, CourseCard } from "@/lib/queries";
 import * as Q from "@/lib/queries";
 import * as A from "@/lib/actions";
 import { ActBtn, SheetForm } from "@/components/client";
-import { Banner, BtnLink, Empty, Fl, I, List, Pill, Row, SecH, Seg, Av } from "@/components/ui";
+import { Banner, BtnLink, Empty, Fl, I, List, Pill, Row, SecH, Seg, Av, GradeBadge } from "@/components/ui";
 import { JoinButton, MessageButton } from "./common";
 import { AnnounceForm, AssignmentSheet, CourseFileDrop, RequestsPicker } from "./course-client";
 import { fmtDay, fmtDue, fmtSize, fmtTime, fmtWhen, plural, relTime, startsLabel, tzLabel, utcToZoned } from "@/lib/format";
@@ -96,7 +96,7 @@ export async function Assignments({ v, cv }: Ctx) {
       <List>
         {rows.map(({ assignment: a, submission: s, grade: g }) => {
           const past = Date.parse(a.due_at) < Date.now();
-          const rt = g?.status === "approved" ? <b className="num-m" style={{ color: "var(--ink)" }}>{g.score}/{a.points}</b> : s ? <Pill c="g">Submitted</Pill> : past ? <Pill>Not submitted</Pill> : <Pill c="o">Due {fmtDay(a.due_at, v.time_zone)}</Pill>;
+          const rt = g?.status === "approved" ? <GradeBadge score={g.score} points={a.points} /> : s ? <Pill c="g">Submitted</Pill> : past ? <Pill>Not submitted</Pill> : <Pill c="o">Due {fmtDay(a.due_at, v.time_zone)}</Pill>;
           return <Row key={a.id} t={a.title} s={`Due ${fmtDue(a.due_at, v.time_zone)} · ${a.points} points`} ic="doc_text" ict={past ? "" : "o"} rt={rt} href={`/assignments/${a.id}`} />;
         })}
       </List>
@@ -239,7 +239,7 @@ export async function Grades({ v, cv }: Ctx) {
     <>
       <div className="actions" style={{ justifyContent: "space-between", margin: "-8px 0 14px" }}>
         <span className="note" style={{ margin: 0 }}>
-          {gb.drafts.length ? <><span className="draft">{plural(gb.drafts.length, "draft grade")}</span> {gb.drafts.length === 1 ? "is" : "are"} waiting for your approval. Students can’t see them yet.</> : "Every grade is released."}
+          {gb.drafts.length ? <><span className="draft">{plural(gb.drafts.length, "draft grade")}</span> {gb.drafts.length === 1 ? "is" : "are"} waiting for your approval (shown with a dashed outline). Students can’t see them yet.</> : "Every grade is released."}
         </span>
         <div className="actions">
           <BtnLink href={`/api/export?course=${c.id}`} cls="s" icon="arrow_down_doc">Export</BtnLink>
@@ -261,8 +261,7 @@ export async function Grades({ v, cv }: Ctx) {
                       <td key={a.id} className="num">
                         {!x ? <span style={{ color: "var(--ink3)", fontSize: 13 }}>{past ? "Missing" : "Not submitted"}</span> : (
                           <span className="gcell">
-                            {x.grade?.status === "draft" ? <Link className="draft" href={`/grade/${c.id}/${s.id}/${a.id}`}>{x.grade.score}</Link>
-                              : x.grade ? <Link href={`/grade/${c.id}/${s.id}/${a.id}`} style={{ color: "var(--ink)" }}>{x.grade.score}</Link>
+                            {x.grade ? <Link href={`/grade/${c.id}/${s.id}/${a.id}`} aria-label={`${x.grade.status === "draft" ? "Draft grade" : "Grade"} ${x.grade.score} of ${a.points}`}><GradeBadge score={x.grade.score} points={a.points} draft={x.grade.status === "draft"} /></Link>
                               : <Link href={`/grade/${c.id}/${s.id}/${a.id}`} style={{ color: "var(--ink2)", fontSize: 13 }}>Ungraded</Link>}
                             <Link className="btn s sm" href={`/grade/${c.id}/${s.id}/${a.id}`} aria-label={`View ${s.name}’s submission for ${a.title}`}>View</Link>
                           </span>
@@ -285,7 +284,7 @@ export async function StudentCourseGrades({ v, courseId }: { v: Viewer; courseId
   return (
     <>
       {g.released.length ? (
-        <List>{g.released.map(({ assignment: a, grade }) => <Row key={a.id} t={a.title} s={grade.feedback} rt={<b className="num-m" style={{ color: "var(--ink)" }}>{grade.score}/{a.points}</b>} href={`/assignments/${a.id}`} />)}</List>
+        <List>{g.released.map(({ assignment: a, grade }) => <Row key={a.id} t={a.title} s={grade.feedback} rt={<GradeBadge score={grade.score} points={a.points} />} href={`/assignments/${a.id}`} />)}</List>
       ) : <Empty ic="checkmark_seal" t="No grades yet" s="They appear here once your instructor releases them." />}
       {g.pending.length > 0 && <p className="note">{g.pending.length === 1 ? `${g.pending[0].title} is` : `${g.pending.length} assignments are`} with your grader. You’ll get an email when {g.pending.length === 1 ? "it’s" : "they’re"} ready.</p>}
     </>

@@ -283,3 +283,13 @@ td.num{font-weight:500}
 /* Gradebook cell: score plus a View button */
 .gcell{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;white-space:nowrap}
 .gcell .btn.sm{height:26px;padding:0 10px;font-size:12px}
+/* Grade badge: "9 / 10", tinted by percentage */
+.gb{display:inline-flex;align-items:baseline;gap:3px;padding:3px 9px;border-radius:999px;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap;border:1px solid transparent}
+.gb b{font-weight:650;font-size:13.5px}
+.gb span{font-size:11.5px;opacity:.75}
+.gb.hi{background:color-mix(in srgb,#30a46c 16%,transparent);color:color-mix(in srgb,#30a46c 70%,var(--ink))}
+.gb.mid{background:color-mix(in srgb,#f5a524 18%,transparent);color:color-mix(in srgb,#d98b00 70%,var(--ink))}
+.gb.lo{background:color-mix(in srgb,#e5484d 16%,transparent);color:color-mix(in srgb,#e5484d 70%,var(--ink))}
+.gb.draft{background:transparent;border:1px dashed var(--acc-ink);color:var(--acc-ink)}
+.gb.big{padding:6px 14px}.gb.big b{font-size:22px}.gb.big span{font-size:14px}
+a:has(> .gb):hover .gb{filter:brightness(1.1)}

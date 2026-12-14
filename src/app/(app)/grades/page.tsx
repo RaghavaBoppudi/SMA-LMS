@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getViewer, studentGrades } from "@/lib/queries";
-import { Empty, Hd, List, Row } from "@/components/ui";
+import { Empty, GradeBadge, Hd, List, Row } from "@/components/ui";
 import { MarkSeen } from "@/components/client";
 
 export default async function GradesPage() {
@@ -20,7 +20,7 @@ export default async function GradesPage() {
               <List>
                 {released.map(({ assignment: a, grade: g }) => (
                   <Row key={a.id} t={a.title} s={g.feedback ? g.feedback.slice(0, 90) + (g.feedback.length > 90 ? "…" : "") : "Released"} ic="checkmark_seal" ict="g"
-                    rt={<b className="num-m" style={{ color: "var(--ink)" }}>{g.score}/{a.points}</b>} href={`/assignments/${a.id}`} />
+                    rt={<GradeBadge score={g.score} points={a.points} />} href={`/assignments/${a.id}`} />
                 ))}
                 {pending.map((a) => <Row key={a.id} t={a.title} s="Submitted · waiting for a grade" ic="clock" dim href={`/assignments/${a.id}`} />)}
                 {avg != null && <Row t="Average so far" rt={<b className="num-m" style={{ color: "var(--ink)" }}>{avg}%</b>} chev={false} />}
