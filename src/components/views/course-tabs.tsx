@@ -21,11 +21,11 @@ export async function Home({ v, cv }: Ctx) {
   return (
     <>
       {h.next && c.status !== "draft" && c.status !== "closed" && <SessionCard session={h.next} course={c} tz={tz} student={stu} email={v.email} showCourse={false} />}
-      {!stu && c.status !== "closed" && (!c.zoom_url || !h.assignments || !h.graders) && (
+      {!stu && c.status !== "closed" && (!c.has_zoom || !h.assignments || !h.graders) && (
         <>
           <h2>Get this course ready</h2>
           <List>
-            {c.zoom_url ? <Row t="Add the Zoom link" s="Done" ic="checkmark_circle_fill" ict="g" /> : <ZoomForm course={c} row={<Row t="Add the Zoom link" s="Students join sessions from it" ic="circle" button />} />}
+            {c.has_zoom ? <Row t="Add the Zoom link" s="Done" ic="checkmark_circle_fill" ict="g" /> : <ZoomForm course={c} row={<Row t="Add the Zoom link" s="Students join sessions from it" ic="circle" button />} />}
             <Row t="Add a grader" s={h.graders ? `${h.graders} added` : "Optional. Without one, you grade everything"} ic={h.graders ? "checkmark_circle_fill" : "circle"} ict={h.graders ? "g" : ""} href={h.graders ? undefined : `/courses/${c.id}/people?ppl=graders`} />
             <Row t="Create the first assignment" s={h.assignments ? `${h.assignments} created` : "Students are emailed when it’s published"} ic={h.assignments ? "checkmark_circle_fill" : "circle"} ict={h.assignments ? "g" : ""} href={h.assignments ? undefined : `/courses/${c.id}/assignments`} />
           </List>
@@ -66,11 +66,11 @@ export async function Home({ v, cv }: Ctx) {
   );
 }
 
-function ZoomForm({ course, row }: { course: CourseCard; row?: React.ReactNode }) {
+function ZoomForm({ course, url = null, row }: { course: CourseCard; url?: string | null; row?: React.ReactNode }) {
   return (
-    <SheetForm trigger={{ label: course.zoom_url ? "Edit" : "Add", cls: "t sm" }} row={row} title="Zoom link" ok="Save" action={A.setZoomUrl.bind(null, course.id)}>
+    <SheetForm trigger={{ label: course.has_zoom ? "Edit" : "Add", cls: "t sm" }} row={row} title="Zoom link" ok="Save" action={A.setZoomUrl.bind(null, course.id)}>
       <Fl label="Meeting link" name="url" hint="Use one recurring meeting for the whole course. Turn on “Only authenticated users can join” in Zoom.">
-        <input className="inp" name="url" type="url" defaultValue={course.zoom_url ?? ""} placeholder="https://zoom.us/j/…" />
+        <input className="inp" name="url" type="url" defaultValue={url ?? ""} placeholder="https://zoom.us/j/…" />
       </Fl>
     </SheetForm>
   );
@@ -112,7 +112,7 @@ export async function Sessions({ v, cv, sp }: Ctx) {
   const stu = !cv.teaches;
   if (!stu && sp.s) return <AttendanceDetail courseId={c.id} sessionId={sp.s} />;
   const tz = stu ? v.time_zone : IST;
-  const [sessions, seenAt] = await Promise.all([Q.courseSessions(c.id), stu ? Q.lastSeen(v, c.id, "sessions") : undefined]);
+  const [sessions, seenAt, zoomUrl] = await Promise.all([Q.courseSessions(c.id), stu ? Q.lastSeen(v, c.id, "sessions") : undefined, stu ? null : Q.courseZoomUrl(c.id)]);
   const notOver = (s: { starts_at: string; duration_min: number }) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now();
   const upcoming = sessions.filter(notOver);
   const past = sessions.length - upcoming.length;
@@ -146,7 +146,7 @@ export async function Sessions({ v, cv, sp }: Ctx) {
       {!stu && (
         <>
           <List>
-            <Row t="Zoom meeting link" s={c.zoom_url ?? "Not set yet. Students will see “Link not posted yet”."} ic="link" ict="o" chev={false} rt={<ZoomForm course={c} />} />
+            <Row t="Zoom meeting link" s={zoomUrl ?? "Not set yet. Students will see “Link not posted yet”."} ic="link" ict="o" chev={false} rt={<ZoomForm course={c} url={zoomUrl} />} />
             <ScheduleForm course={c} row={<Row t="Weekly schedule" s={c.meet_days.length && c.meet_time ? `${c.schedule_text} · ${c.meet_duration_min} min · ${fmtLongDate(c.starts_on)} to ${fmtLongDate(c.ends_on)}` : "Not set. Pick the class days and time, and every class is added for you."} ic="calendar" ict="o" button />} />
             <CancelForm courseId={c.id} row={<Row t="Cancel classes" s="One date or a range, such as a holiday week. Students see it on Home." ic="xmark_circle" ict="r" button />} />
           </List>

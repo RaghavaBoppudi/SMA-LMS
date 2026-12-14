@@ -72,10 +72,10 @@ export async function liveDeps(): Promise<SyncDeps> {
   const sb = createAdminClient();
   return {
     async session(id) {
-      const { data } = await sb.from("sessions").select("id, starts_at, duration_min, status, courses(zoom_url)").eq("id", id).maybeSingle();
+      const { data } = await sb.from("sessions").select("id, course_id, starts_at, duration_min, status").eq("id", id).maybeSingle();
       if (!data) return null;
-      const c = data.courses as unknown as { zoom_url: string | null } | null;
-      return { id: data.id, starts_at: data.starts_at, duration_min: data.duration_min, status: data.status, zoom_url: c?.zoom_url ?? null };
+      const { data: z } = await sb.from("course_zoom").select("url").eq("course_id", data.course_id).maybeSingle();
+      return { id: data.id, starts_at: data.starts_at, duration_min: data.duration_min, status: data.status, zoom_url: z?.url ?? null };
     },
     async roster(id) {
       const { data, error } = await sb.rpc("attendance_roster", { p_session_id: id });

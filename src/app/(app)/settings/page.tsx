@@ -47,6 +47,8 @@ export default async function Settings() {
               rt={<SelectSave label="Retention" value={String(S.retention_days)} options={["30", "60", "90", "180"].map((d) => [d, `${d} days`])} action={async (x) => { "use server"; return A.updateSettings({ retention_days: Number(x) }); }} />} />
             <Row t="Largest file students can upload" chev={false}
               rt={<SelectSave label="Max upload" value={String(S.max_upload_mb)} options={["10", "20", "50"].map((d) => [d, `${d} MB`])} action={async (x) => { "use server"; return A.updateSettings({ max_upload_mb: Number(x) }); }} />} />
+            <Row t="Students can join a class from" s="Before that the Join button stays locked and the Zoom link is not shown" chev={false}
+              rt={<SelectSave label="Join window" value={String(S.join_open_min ?? 10)} options={["5", "10", "15", "30"].map((d) => [d, `${d} min before`])} action={async (x) => { "use server"; return A.setJoinWindow(Number(x)); }} />} />
             <Row t="Count a student present after" s="Share of the class they were in the Zoom meeting" chev={false}
               rt={<SelectSave label="Attendance threshold" value={String(S.attendance_min_pct ?? 50)} options={["25", "50", "60", "75", "90"].map((d) => [d, `${d}%`])} action={async (x) => { "use server"; return A.setAttendanceThreshold(Number(x)); }} />} />
             <Row t="Instructor approves grades before students see them" s="Always on in this version" chev={false} />

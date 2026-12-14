@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { markSeen, recordJoin, type Result } from "@/lib/actions";
+import { markSeen, type Result } from "@/lib/actions";
 import { I } from "./ui";
 
 // ---------------- toasts ----------------
@@ -350,7 +350,21 @@ export function SessionWhen({ start, minutes, fallback }: { start: string; minut
   return <div className="when">{live && label !== "Ended" ? <span className="live" /> : null}{label}</div>;
 }
 
-/** The "Open Zoom" link; for students it also records the click as a fallback attendance signal. */
-export function ZoomLink({ href, label, sessionId }: { href: string; label: string; sessionId?: string }) {
-  return <a className="btn p l w" href={href} target="_blank" rel="noopener" onClick={() => { if (sessionId) void recordJoin(sessionId); }}>{label}</a>;
+/** The "Open Zoom" link. It goes through /join/<session>, which checks the time window and records the press. */
+export function ZoomLink({ href, label }: { href: string; label: string }) {
+  return <a className="btn p l w" href={href} target="_blank" rel="noopener">{label}</a>;
+}
+
+/**
+ * Shows the Join button only while joining is open: from `openMin` minutes before
+ * the start until the end. Before that a disabled "Opens … before start" button;
+ * after the end, nothing. The server enforces the same window.
+ */
+export function JoinGate({ start, minutes, openMin, children }: { start: string; minutes: number; openMin: number; children: ReactNode }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
+  const s = Date.parse(start), opens = s - openMin * 60_000, e = s + minutes * 60_000;
+  if (now > e) return null;
+  if (now < opens) return <button type="button" className="btn s l" disabled title={`Joining opens ${openMin} minutes before the class starts`}><I n="lock_fill" />Opens {openMin} min before start</button>;
+  return <>{children}</>;
 }

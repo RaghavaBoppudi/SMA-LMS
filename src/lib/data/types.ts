@@ -63,7 +63,8 @@ export interface Course {
   seats: number;
   status: CourseStatus;
   schedule_text: string;
-  zoom_url: string | null;
+  /** The Zoom link itself is in course_zoom, which students can't read. */
+  has_zoom: boolean;
   meet_days: number[]; // 1 = Monday ... 7 = Sunday
   meet_time: string | null; // "21:30" or "21:30:00", India time
   meet_duration_min: number;
@@ -236,6 +237,12 @@ export interface AppSettings {
   max_upload_mb: number;
   require_approval: boolean;
   attendance_min_pct: number;
+  join_open_min: number;
+}
+
+export interface CourseZoom {
+  course_id: string;
+  url: string;
 }
 
 export type SeenSection = "assignments" | "files" | "announcements" | "grades" | "sessions";
@@ -267,6 +274,7 @@ export interface Tables {
   app_settings: AppSettings;
   section_seen: SectionSeen;
   attendance: Attendance;
+  course_zoom: CourseZoom;
 }
 export type TableName = keyof Tables;
 

@@ -196,14 +196,17 @@ export async function setSessionStatus(id: string, status: "scheduled" | "cancel
 }
 
 // ---------------- attendance ----------------
-/** A student pressed Join session: kept as a fallback attendance signal. Never blocks joining. */
-export async function recordJoin(sessionId: string) {
-  try { await (await getDb()).rpc("record_join", { session_id: sessionId }); } catch (e) { if (!(e instanceof DbError)) console.error("recordJoin", e); }
-}
+// Join presses are recorded by join_session (see /join/[id]) only when joining is allowed.
 export async function setAttendance(sessionId: string, studentId: string, status: "present" | "absent") {
   return run(async () => {
     await (await getDb()).rpc("set_attendance", { session_id: sessionId, student_id: studentId, status });
     return status === "present" ? "Marked present" : "Marked absent";
+  });
+}
+export async function setJoinWindow(min: number) {
+  return run(async () => {
+    await (await getDb()).rpc("set_join_window", { min });
+    return `Students can now join ${min} minutes before class.`;
   });
 }
 export async function setAttendanceThreshold(pct: number) {
@@ -226,7 +229,7 @@ export async function syncAttendance(sessionId: string) {
       if (isMock()) {
         const { demoParticipants } = await import("./data/demo-zoom");
         return await syncSession(sessionId, {
-          session: async () => ({ ...s, zoom_url: c.zoom_url }),
+          session: async () => ({ ...s, zoom_url: (await db.select("course_zoom", { course_id: c.id }))[0]?.url ?? null }),
           roster: (id) => db.rpc("attendance_roster", { session_id: id }),
           apply: (id, rows, unmatched, instance) => db.rpc("apply_attendance", { session_id: id, rows, unmatched, instance }),
           participants: async (_m, startsAt) => demoParticipants(await db.rpc("attendance_roster", { session_id: sessionId }), startsAt, s.duration_min),

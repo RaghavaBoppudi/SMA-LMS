@@ -1,22 +1,23 @@
 // Shared pieces used by several screens.
 import { createCourse, messageStudent } from "@/lib/actions";
 import { domains } from "@/lib/queries";
-import { InfoSheet, SessionWhen, SheetForm, ZoomLink } from "@/components/client";
+import { InfoSheet, JoinGate, SessionWhen, SheetForm, ZoomLink } from "@/components/client";
+import { getSettings } from "@/lib/queries";
 import { Fl, I } from "@/components/ui";
 import { firstName, fmtDay, fmtTime, fmtWhen, startsLabel, tzLabel, WEEKDAYS } from "@/lib/format";
 import type { Session } from "@/lib/data/types";
 
 /** Join / Start session: a sheet explaining Zoom sign-in, with the meeting link. */
-export function JoinButton({ zoom, topic, student, email, cls = "p l", sessionId }: { zoom: string; topic: string; student: boolean; email?: string; cls?: string; sessionId?: string }) {
+export function JoinButton({ topic, student, email, cls = "p l", sessionId, openMin = 10 }: { topic: string; student: boolean; email?: string; cls?: string; sessionId: string; openMin?: number }) {
   return (
     <InfoSheet trigger={{ label: student ? "Join session" : "Start session", cls, icon: "videocam_fill" }} title={student ? "Join session" : "Start session"}>
       <div style={{ textAlign: "center", padding: "6px 0 4px" }}>
         <div className="ico o" style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto 14px" }}><I n="videocam_fill" /></div>
         <div style={{ font: "600 19px/1.3 var(--display)" }}>{topic}</div>
         <p style={{ color: "var(--ink2)", margin: "6px 0 18px" }}>
-          {student ? <>This meeting only admits signed-in Zoom users. Sign in to Zoom as <b style={{ color: "var(--ink)" }}>{email}</b> before joining.</> : "You’ll open the meeting as host. Students can join from 15 minutes before the start."}
+          {student ? <>This meeting only admits signed-in Zoom users. Sign in to Zoom as <b style={{ color: "var(--ink)" }}>{email}</b> before joining.</> : `You’ll open the meeting as host. Students can join from ${openMin} minutes before the start.`}
         </p>
-        <ZoomLink href={zoom} label={student ? "Open Zoom" : "Open Zoom as host"} sessionId={student ? sessionId : undefined} />
+        <ZoomLink href={`/join/${sessionId}`} label={student ? "Open Zoom" : "Open Zoom as host"} />
         <p className="note" style={{ textAlign: "center" }}>Opens in a new tab.</p>
       </div>
     </InfoSheet>
@@ -27,9 +28,10 @@ export function JoinButton({ zoom, topic, student, email, cls = "p l", sessionId
  * The big class card: "Starting in 10 minutes · Topic · Course · time" with Join session.
  * A cancelled class shows as "Session cancelled" with the instructor's note and no Join button.
  */
-export function SessionCard({ session: s, course, tz, student, email, showCourse = true }: {
-  session: Session; course: { name: string; zoom_url: string | null }; tz: string; student: boolean; email?: string; showCourse?: boolean;
+export async function SessionCard({ session: s, course, tz, student, email, showCourse = true }: {
+  session: Session; course: { name: string; has_zoom: boolean }; tz: string; student: boolean; email?: string; showCourse?: boolean;
 }) {
+  const openMin = (await getSettings()).join_open_min;
   const when = student ? `${fmtTime(s.starts_at, tz)} ${tzLabel(tz)}` : `${fmtTime(s.starts_at, "Asia/Kolkata")} IST`;
   const label = startsLabel(s.starts_at, tz);
   const day = label === "Today" || label === "Tomorrow" ? label : fmtDay(s.starts_at, tz);
@@ -52,7 +54,9 @@ export function SessionCard({ session: s, course, tz, student, email, showCourse
         <p>{showCourse ? `${course.name} · ` : ""}{label === "Today" || label === "Tomorrow" || label?.startsWith("Starting") || label === "Live now" ? when : student ? fmtWhen(s.starts_at, tz) : `${fmtDay(s.starts_at, "Asia/Kolkata")} · ${when}`}</p>
       </div>
       <div className="actions">
-        {course.zoom_url ? <JoinButton zoom={course.zoom_url} topic={s.topic} student={student} email={email} sessionId={s.id} /> : <span className="note" style={{ margin: 0 }}>The Zoom link hasn’t been posted yet.</span>}
+        {course.has_zoom ? (student
+          ? <JoinGate start={s.starts_at} minutes={s.duration_min} openMin={openMin}><JoinButton topic={s.topic} student email={email} sessionId={s.id} openMin={openMin} /></JoinGate>
+          : <JoinButton topic={s.topic} student={false} sessionId={s.id} openMin={openMin} />) : <span className="note" style={{ margin: 0 }}>The Zoom link hasn’t been posted yet.</span>}
       </div>
     </div>
   );

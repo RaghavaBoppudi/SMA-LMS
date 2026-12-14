@@ -18,6 +18,7 @@ export function store(): Store {
   if (!g.__smelearnMock) g.__smelearnMock = fresh();
   g.__smelearnMock.section_seen ??= []; // stores made before this table existed
   g.__smelearnMock.attendance ??= [];
+  g.__smelearnMock.course_zoom ??= [];
   return g.__smelearnMock;
 }
 function fresh(): Store {
@@ -109,6 +110,7 @@ const POLICY: { [K in TableName]: (c: Ctx, row: Tables[K]) => boolean } = {
   audit_log: (c) => c.isAdmin,
   app_settings: (c) => c.active,
   section_seen: (c, x) => c.active && x.user_id === c.uid,
+  course_zoom: (c, x) => c.teaches(x.course_id),
   attendance: (c, x) => (c.active && x.student_id === c.uid) || c.teaches(c.S.sessions.find((s) => s.id === x.session_id)?.course_id ?? ""),
 };
 
@@ -234,14 +236,16 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
       return x!.id;
     }
     const id = randomUUID();
-    c.S.courses.push({ id, name: a.name.trim(), domain_id: a.domain_id, instructor_id: c.uid!, starts_on: a.starts_on, ends_on: a.ends_on, seats: a.seats, schedule_text: a.schedule_text, description: a.description, status: a.status, zoom_url: null, meet_days: [], meet_time: null, meet_duration_min: 90, closed_at: null, files_expire_on: null, created_at: now() });
+    c.S.courses.push({ id, name: a.name.trim(), domain_id: a.domain_id, instructor_id: c.uid!, starts_on: a.starts_on, ends_on: a.ends_on, seats: a.seats, schedule_text: a.schedule_text, description: a.description, status: a.status, has_zoom: false, meet_days: [], meet_time: null, meet_duration_min: 90, closed_at: null, files_expire_on: null, created_at: now() });
     audit(c, "courses", "courses.create", `${nameOf(c, c.uid)} created ${a.name.trim()}`);
     return id;
   },
   set_zoom_url(c, a) {
     need(c.teaches(a.course_id));
     need(/^https:\/\/([\w-]+\.)?zoom\.us\/(j|my)\//.test(a.url), "That doesn’t look like a Zoom meeting link");
-    c.courseOf(a.course_id)!.zoom_url = a.url;
+    const z = c.S.course_zoom.find((x) => x.course_id === a.course_id);
+    if (z) z.url = a.url; else c.S.course_zoom.push({ course_id: a.course_id, url: a.url });
+    c.courseOf(a.course_id)!.has_zoom = true;
   },
   close_course(c, a) {
     need(c.instructs(a.course_id), "Only the course’s instructor can close it.");
@@ -550,13 +554,26 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     audit(c, "roles", "users.delete", self ? `${p!.full_name} deleted their account` : `${nameOf(c, c.uid)} deleted ${p!.full_name}’s account`, p!.role[0].toUpperCase() + p!.role.slice(1));
     return { paths, name: p!.full_name };
   },
-  record_join(c, a) {
+  join_session(c, a) {
     const s = c.S.sessions.find((x) => x.id === a.session_id);
-    need(s && c.enrolled(s.course_id));
-    if (s!.status !== "scheduled") return;
+    need(s && (c.teaches(s.course_id) || c.enrolled(s.course_id)));
+    const url = c.S.course_zoom.find((x) => x.course_id === s!.course_id)?.url;
+    need(url, "The Zoom link isn’t posted yet.");
+    if (c.teaches(s!.course_id)) return url!;
+    const open = c.S.app_settings[0].join_open_min, start = Date.parse(s!.starts_at);
+    need(s!.status === "scheduled", "This class was cancelled.");
+    need(Date.now() >= start - open * 60_000, `Joining opens ${open} minutes before the class starts.`);
+    need(Date.now() <= start + s!.duration_min * 60_000, "This class has ended.");
     const row = c.S.attendance.find((x) => x.session_id === a.session_id && x.student_id === c.uid);
     if (row) row.clicked_at ??= now();
     else c.S.attendance.push({ session_id: a.session_id, student_id: c.uid!, status: null, minutes: 0, first_join: null, clicked_at: now(), source: "click", updated_at: now() });
+    return url!;
+  },
+  set_join_window(c, a) {
+    need(c.isAdmin);
+    need([5, 10, 15, 30].includes(a.min), "Pick one of the listed values");
+    c.S.app_settings[0].join_open_min = a.min;
+    audit(c, "courses", "settings.update", `${nameOf(c, c.uid)} changed portal settings`, `Students can join ${a.min} minutes before class`);
   },
   set_attendance(c, a) {
     const s = c.S.sessions.find((x) => x.id === a.session_id);

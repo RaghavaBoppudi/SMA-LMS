@@ -52,7 +52,7 @@ export function buildSeed(now = new Date()): Seed {
     profiles: [], contacts: [], staff_invites: [], domains: [], courses: [], course_graders: [],
     enrollments: [], sessions: [], course_files: [], announcements: [], assignments: [],
     rubric_criteria: [], assignment_graders: [], submissions: [], submission_files: [], grades: [],
-    grading_holds: [], audit_log: [], app_settings: [], section_seen: [], attendance: [], inviteTokens: {}, blobs: {},
+    grading_holds: [], audit_log: [], app_settings: [], section_seen: [], attendance: [], course_zoom: [], inviteTokens: {}, blobs: {},
   };
 
   // ---- people ----
@@ -82,10 +82,11 @@ export function buildSeed(now = new Date()): Seed {
   const D = { ai: dom("d-aiml", "AI/ML"), sql: dom("d-sql", "SQL"), de: dom("d-de", "Data Engineering"), py: dom("d-py", "Python"), web: dom("d-web", "Web") };
   const course = (id: string, o: Partial<Tables["courses"]> & { name: string; domain_id: string; instructor_id: string; start: Date }) => {
     const { start, ...rest } = o;
-    s.courses.push({ id, description: "", seats: 40, status: "open", schedule_text: "Mon–Fri · 9:30 PM IST", meet_days: [], meet_time: null, meet_duration_min: 90, zoom_url: null, closed_at: null, files_expire_on: null, created_at: ago(40 * DAY), ...batch(start), ...rest });
+    s.courses.push({ id, description: "", seats: 40, status: "open", schedule_text: "Mon–Fri · 9:30 PM IST", meet_days: [], meet_time: null, meet_duration_min: 90, has_zoom: false, closed_at: null, files_expire_on: null, created_at: ago(40 * DAY), ...batch(start), ...rest });
     return id;
   };
-  const ml7 = course("c-ml7", { name: "AI/ML Batch 7", domain_id: D.ai, instructor_id: priya, start: ml7Start, status: "running", zoom_url: "https://zoom.us/j/8812004417", meet_days: [1, 2, 3, 4, 5], meet_time: "21:30", description: "Python, statistics, classical ML and a capstone. Evening US time." });
+  const ml7 = course("c-ml7", { name: "AI/ML Batch 7", domain_id: D.ai, instructor_id: priya, start: ml7Start, status: "running", has_zoom: true, meet_days: [1, 2, 3, 4, 5], meet_time: "21:30", description: "Python, statistics, classical ML and a capstone. Evening US time." });
+  s.course_zoom.push({ course_id: ml7, url: "https://zoom.us/j/8812004417" });
   const ml6Start = w(-14);
   const ml6 = course("c-ml6", { name: "AI/ML Batch 6", domain_id: D.ai, instructor_id: priya, start: ml6Start, status: "closed", closed_at: iso(new Date(ml6Start.getTime() + 8 * 7 * DAY)), files_expire_on: ymd(new Date(ml6Start.getTime() + (8 * 7 + 90) * DAY)) });
   const sql2 = course("c-sql2", { name: "SQL Batch 2", domain_id: D.sql, instructor_id: karan, start: w(3), seats: 30, schedule_text: "Mon–Thu · 8:30 PM IST", description: "Queries, joins, window functions and query tuning on PostgreSQL." });
@@ -188,7 +189,7 @@ export function buildSeed(now = new Date()): Seed {
   audit(DAY + 60_000, "grades", "grades.change", "Priya Raman changed Kevin Nguyen’s grade 58 → 62", "Week 2: NumPy basics");
   audit(3 * DAY, "enrollments", "enrollments.approve", "Priya Raman approved 2 students", "AI/ML Batch 7");
 
-  s.app_settings.push({ id: 1, retention_days: 90, max_upload_mb: 20, require_approval: true, attendance_min_pct: 50 });
+  s.app_settings.push({ id: 1, retention_days: 90, max_upload_mb: 20, require_approval: true, attendance_min_pct: 50, join_open_min: 10 });
 
   // ---- attendance for ml7's past classes (as if synced from Zoom) ----
   const ml7Students = s.enrollments.filter((e) => e.course_id === ml7 && e.status === "approved").map((e) => e.student_id);

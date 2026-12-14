@@ -72,7 +72,7 @@ async function InstructorHome() {
   const items = [
     ...h.tonight.slice(0, 1).map(({ session, course }) => (
       <Row key={"s" + session.id} t={startsLabel(session.starts_at, tz) === "Tomorrow" ? "Next session" : "Start tonight’s session"} s={`${course.name} · ${session.topic} · ${fmtTime(session.starts_at, "Asia/Kolkata")} IST`} ic="videocam" ict="o" chev={false}
-        rt={course.zoom_url ? <JoinButton zoom={course.zoom_url} topic={session.topic} student={false} cls="p sm" /> : <BtnLink href={`/courses/${course.id}/sessions`} cls="s sm">Add Zoom link</BtnLink>} />
+        rt={course.has_zoom ? <JoinButton topic={session.topic} student={false} cls="p sm" sessionId={session.id} /> : <BtnLink href={`/courses/${course.id}/sessions`} cls="s sm">Add Zoom link</BtnLink>} />
     )),
     ...h.drafts.map(({ assignment, count }) => (
       <Row key={"d" + assignment.id} t={`Approve ${plural(count, "grade")}`} s={assignment.title} ic="checkmark_seal" ict="o" chev={false} rt={<BtnLink href={`/assignments/${assignment.id}/submissions?f=approve`} cls="s sm">Review</BtnLink>} />

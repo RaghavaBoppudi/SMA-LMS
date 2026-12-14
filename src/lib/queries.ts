@@ -43,8 +43,14 @@ async function cards(db: Db, courses: Course[]): Promise<CourseCard[]> {
 export const getSettings = cache(async () => {
   const db = await getDb();
   const [s] = await db.select("app_settings");
-  return s ?? { id: 1 as const, retention_days: 90, max_upload_mb: 20, require_approval: true };
+  return { ...{ id: 1 as const, retention_days: 90, max_upload_mb: 20, require_approval: true, attendance_min_pct: 50, join_open_min: 10 }, ...s } as NonNullable<typeof s>;
 });
+
+/** The course's Zoom link: only its instructor and admins can read it (RLS). */
+export async function courseZoomUrl(courseId: string) {
+  const [z] = await (await getDb()).select("course_zoom", { course_id: courseId });
+  return z?.url ?? null;
+}
 
 // ---------------- navigation ----------------
 export const getGraderCourseIds = cache(async () => {

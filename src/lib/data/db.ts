@@ -48,7 +48,8 @@ export interface Rpcs {
   set_role: { args: { user_id: string; role: "student" | "grader" | "instructor" | "admin" }; result: void };
   set_status: { args: { user_id: string; status: "active" | "deactivated" }; result: void };
   begin_delete_user: { args: { user_id: string }; result: { paths: string[]; name: string } };
-  record_join: { args: { session_id: string }; result: void };
+  join_session: { args: { session_id: string }; result: string };
+  set_join_window: { args: { min: number }; result: void };
   set_attendance: { args: { session_id: string; student_id: string; status: "present" | "absent" }; result: void };
   set_attendance_threshold: { args: { pct: number }; result: void };
   attendance_roster: { args: { session_id: string }; result: { student_id: string; full_name: string; email: string }[] };
