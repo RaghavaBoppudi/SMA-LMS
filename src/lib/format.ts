@@ -84,3 +84,40 @@ export function utcToZoned(iso: string, tz: string) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return { ymd: `${p.year}-${p.month}-${p.day}`, hhmm: `${p.hour}:${p.minute}` };
 }
+
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const; // index + 1 = ISO weekday
+
+/** [1,2,3,4,5] -> "Mon–Fri"; [2,4] -> "Tue & Thu"; [1,3,5] -> "Mon, Wed & Fri". */
+export function daysText(days: number[]) {
+  const d = [...new Set(days)].filter((x) => x >= 1 && x <= 7).sort((a, b) => a - b);
+  if (!d.length) return "";
+  const runs: number[][] = [];
+  for (const x of d) { const r = runs[runs.length - 1]; if (r && x === r[r.length - 1] + 1) r.push(x); else runs.push([x]); }
+  const parts = runs.flatMap((r) => (r.length >= 3 ? [`${WEEKDAYS[r[0] - 1]}–${WEEKDAYS[r[r.length - 1] - 1]}`] : r.map((x) => WEEKDAYS[x - 1])));
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} & ${parts[parts.length - 1]}`;
+}
+
+/** "21:30" -> "9:30 PM" */
+export function clock12(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+export const scheduleText = (days: number[], hhmm: string) => `${daysText(days)} · ${clock12(hhmm)} IST`;
+
+/** Best effort: read days and time out of an older free-text schedule like "Mon–Fri · 9:30 PM IST". */
+export function parseSchedule(text: string): { days: number[]; time: string } | null {
+  const [dpart, tpart] = text.split("·").map((x) => x.trim());
+  const idx = (w: string) => WEEKDAYS.findIndex((d) => d.toLowerCase() === w.slice(0, 3).toLowerCase()) + 1;
+  const days = new Set<number>();
+  for (const chunk of (dpart ?? "").split(/,|&|\band\b/)) {
+    const [a, b] = chunk.split(/[–-]/).map((x) => idx(x.trim()));
+    if (a && b) for (let i = a; i !== b % 7 + 1; i = i % 7 + 1) days.add(i);
+    else if (a) days.add(a);
+  }
+  const m = /(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(tpart ?? "");
+  if (!days.size || !m) return null;
+  const ap = m[3]?.toUpperCase();
+  const h = ap ? (Number(m[1]) % 12) + (ap === "PM" ? 12 : 0) : Number(m[1]);
+  return { days: [...days].sort((x, y) => x - y), time: `${String(h).padStart(2, "0")}:${m[2]}` };
+}

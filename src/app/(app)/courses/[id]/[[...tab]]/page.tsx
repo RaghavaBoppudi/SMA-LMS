@@ -7,7 +7,7 @@ import { requestEnrollment, withdrawRequest } from "@/lib/actions";
 import { fmtRange } from "@/lib/format";
 import * as T from "@/components/views/course-tabs";
 
-const STUDENT_TABS = [["home", "Home"], ["assignments", "Assignments"], ["files", "Course content"], ["announcements", "Announcements"], ["grades", "Grades"]] as const;
+const STUDENT_TABS = [["home", "Home"], ["sessions", "Sessions"], ["assignments", "Assignments"], ["files", "Course content"], ["announcements", "Announcements"], ["grades", "Grades"]] as const;
 const STAFF_TABS = [["home", "Home"], ["assignments", "Assignments"], ["sessions", "Sessions"], ["files", "Course content"], ["announcements", "Announcements"], ["grades", "Grades"], ["people", "People"]] as const;
 
 export default async function CoursePage({ params, searchParams }: { params: Promise<{ id: string; tab?: string[] }>; searchParams: Promise<Record<string, string>> }) {
@@ -39,7 +39,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const ctx = { v, cv, sp };
   const badges = (await courseBadges(v, [c.id])).get(c.id)!;
   const count = (k: string) => (k in badges ? badges[k as keyof typeof badges] : 0);
-  const seenable = !teaches && ["assignments", "files", "announcements", "grades"].includes(tab);
+  const seenable = !teaches && ["assignments", "files", "announcements", "grades", "sessions"].includes(tab);
   const body = {
     home: () => <T.Home {...ctx} />,
     assignments: () => <T.Assignments {...ctx} />,
@@ -63,7 +63,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       </nav>
       {adminView && <Banner n>You’re viewing {c.instructor}’s course as an admin. Changes are recorded in the activity log.</Banner>}
       {c.status === "closed" && <Banner n icon="lock">This course is closed and read-only.{c.files_expire_on ? ` Uploaded files are deleted after ${c.files_expire_on}.` : ""}</Banner>}
-      {seenable && <MarkSeen courseId={c.id} sections={[tab as "assignments" | "files" | "announcements" | "grades"]} />}
+      {seenable && <MarkSeen courseId={c.id} sections={[tab as "assignments" | "files" | "announcements" | "grades" | "sessions"]} />}
       {body}
     </div>
   );

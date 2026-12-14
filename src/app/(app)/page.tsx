@@ -3,7 +3,7 @@ import { getViewer, instructorHome, studentHome } from "@/lib/queries";
 import { TopBar } from "@/components/client";
 import { ActBtn } from "@/components/client";
 import { BtnLink, Empty, Hd, List, Row, SecH } from "@/components/ui";
-import { JoinButton, MessageButton, NewCourseButton } from "@/components/views/common";
+import { JoinButton, MessageButton, NewCourseButton, SessionCard } from "@/components/views/common";
 import { withdrawRequest } from "@/lib/actions";
 import { firstName, fmtDue, fmtTime, fmtToday, fmtWhen, greeting, plural, startsLabel, tzLabel } from "@/lib/format";
 import Link from "next/link";
@@ -19,24 +19,31 @@ async function StudentHome() {
   const v = (await getViewer())!;
   const h = await studentHome(v);
   const tz = v.time_zone;
-  const label = h.next ? startsLabel(h.next.session.starts_at, tz) : null;
+  const dueIn = (iso: string) => { const hrs = (Date.parse(iso) - Date.now()) / 3600_000; return hrs < 24 ? `Due in ${Math.max(1, Math.round(hrs))} hour${Math.round(hrs) === 1 ? "" : "s"}` : `Due ${fmtDue(iso, tz)}`; };
+  const attention = [
+    ...h.overdue.map((a) => <Row key={"o" + a.id} t={a.title} s={`Overdue since ${fmtDue(a.due_at, tz)} · ${a.course.name} · late work is accepted`} ic="exclamationmark_circle" ict="r" chev={false} rt={<BtnLink href={`/assignments/${a.id}`} cls="p sm">Submit</BtnLink>} />),
+    ...h.soon.map((a) => <Row key={"d" + a.id} t={a.title} s={`${dueIn(a.due_at)} · ${a.course.name}`} ic="doc_text" ict="o" chev={false} rt={<BtnLink href={`/assignments/${a.id}`} cls="p sm">Submit</BtnLink>} />),
+    ...h.updates.flatMap((u) => [
+      u.sessions > 0 && <Row key={"s" + u.course.id} t={`Class schedule updated`} s={`${plural(u.sessions, "change")} this week · ${u.course.name}`} ic="calendar_badge_exclamationmark" ict="o" chev={false} rt={<BtnLink href={`/courses/${u.course.id}/sessions`} cls="s sm">See sessions</BtnLink>} />,
+      u.announcements > 0 && <Row key={"a" + u.course.id} t={plural(u.announcements, "new announcement")} s={u.course.name} ic="megaphone" ict="o" chev={false} rt={<BtnLink href={`/courses/${u.course.id}/announcements`} cls="s sm">Read</BtnLink>} />,
+      u.grades > 0 && <Row key={"g" + u.course.id} t={plural(u.grades, "new grade")} s={u.course.name} ic="checkmark_seal" ict="g" chev={false} rt={<BtnLink href={`/courses/${u.course.id}/grades`} cls="s sm">View</BtnLink>} />,
+      u.files > 0 && <Row key={"f" + u.course.id} t={`${plural(u.files, "new item")} in course content`} s={u.course.name} ic="folder" chev={false} rt={<BtnLink href={`/courses/${u.course.id}/files`} cls="s sm">Open</BtnLink>} />,
+    ].filter(Boolean)),
+  ];
   return (
     <div className="wrapc">
       <TopBar title="Home" />
       <Hd t={`${greeting(tz)}, ${firstName(v.full_name)}`} eye={fmtToday(tz)} />
-      {h.next ? (
-        <div className="next">
-          <div>
-            <div className="when">{label && label !== "Tomorrow" && <span className="live" />}{label ?? "Next session"}</div>
-            <h3>{h.next.session.topic}</h3>
-            <p>{h.next.course.name} · {fmtWhen(h.next.session.starts_at, tz)}</p>
-          </div>
-          <div className="actions">
-            {h.next.course.zoom_url ? <JoinButton zoom={h.next.course.zoom_url} topic={h.next.session.topic} student email={v.email} /> : <span className="note" style={{ margin: 0 }}>The Zoom link hasn’t been posted yet.</span>}
-          </div>
-        </div>
-      ) : h.mine.length ? null : (
+      {h.cancelled.length > 0 && <div style={{ display: "grid", gap: 12, marginBottom: 12 }}>{h.cancelled.map((s) => <SessionCard key={s.id} session={s} course={s.course} tz={tz} student />)}</div>}
+      {h.next ? <SessionCard session={h.next.session} course={h.next.course} tz={tz} student email={v.email} />
+        : h.mine.length ? null : (
         <Empty ic="book" t="Start with a course" s="Browse what’s open and request a seat. Your instructor approves it."><BtnLink href="/courses">Browse courses</BtnLink></Empty>
+      )}
+      {attention.length > 0 && (
+        <>
+          <SecH t="Needs your attention" />
+          <List>{attention}</List>
+        </>
       )}
       {h.due.length > 0 && (
         <>

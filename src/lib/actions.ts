@@ -12,7 +12,7 @@ import { getDb, DbError, isMock, DEMO_COOKIE } from "./data";
 import { getViewer } from "./queries";
 import { checkFile } from "./files/check";
 import { readObject, removeObjects, signedUploadUrl } from "./storage";
-import { zonedToUtc } from "./format";
+import { scheduleText, zonedToUtc } from "./format";
 import { flushOutbox, inviteLink, sendInviteEmail } from "./email";
 import type { UploadIntent } from "./data/types";
 
@@ -128,11 +128,39 @@ export async function createCourse(f: FormData): Promise<Result> {
     if (!str(f, "name")) fail("Name the course", "name");
     if (!(seats > 0 && seats <= 500)) fail("Enter a number from 1 to 500", "seats");
     if (str(f, "ends_on") <= str(f, "starts_on")) fail("Must be after the start date", "ends_on");
-    const id = await (await getDb()).rpc("upsert_course", {
+    const sch = readSchedule(f);
+    const db = await getDb();
+    const id = await db.rpc("upsert_course", {
       name: str(f, "name"), domain_id: str(f, "domain_id"), starts_on: str(f, "starts_on"), ends_on: str(f, "ends_on"), seats,
-      schedule_text: `${str(f, "days")} · ${str(f, "time")} IST`, description: str(f, "description"), status: str(f, "status") === "draft" ? "draft" : "open",
+      schedule_text: sch.schedule_text, description: str(f, "description"), status: str(f, "status") === "draft" ? "draft" : "open",
     });
-    return { message: `${str(f, "name")} created. Add a Zoom link next.`, data: `/courses/${id}` };
+    const n = await db.rpc("set_course_schedule", { course_id: id, ...sch });
+    return { message: `${str(f, "name")} created with ${n} classes. Add a Zoom link next.`, data: `/courses/${id}/sessions` };
+  });
+}
+/** Days, time and length from a ScheduleFields form. */
+function readSchedule(f: FormData) {
+  const days = f.getAll("days").map(Number).filter((d) => d >= 1 && d <= 7);
+  const time = str(f, "time"), duration_min = Number(str(f, "duration") || 90);
+  if (!days.length) fail("Pick at least one day", "days");
+  if (!/^\d{2}:\d{2}$/.test(time)) fail("Pick a start time", "time");
+  return { days, time, duration_min, schedule_text: scheduleText(days, time) };
+}
+export async function setCourseSchedule(courseId: string, f: FormData) {
+  return run(async () => {
+    const n = await (await getDb()).rpc("set_course_schedule", { course_id: courseId, ...readSchedule(f) });
+    return `Schedule saved. ${n === 1 ? "1 upcoming class is" : `${n} upcoming classes are`} on the calendar.`;
+  });
+}
+/** Cancel, or put back, every class on one date or a range of dates. */
+export async function cancelSessions(courseId: string, f: FormData) {
+  return run(async () => {
+    const from = str(f, "from"), to = str(f, "to") || null, cancel = str(f, "mode") !== "restore";
+    if (!from) fail("Pick a date", "from");
+    if (to && to < from) fail("The end date must be on or after the start date", "to");
+    const n = await (await getDb()).rpc("cancel_sessions", { course_id: courseId, from, to, cancel, note: str(f, "note") || null });
+    if (!n) return cancel ? "No scheduled classes on those dates." : "No cancelled classes on those dates.";
+    return cancel ? `${n === 1 ? "1 class" : `${n} classes`} cancelled. Students see it on Home and Sessions.` : `${n === 1 ? "1 class is" : `${n} classes are`} back on.`;
   });
 }
 export async function setZoomUrl(courseId: string, f: FormData) {
@@ -157,13 +185,13 @@ export async function saveSession(courseId: string, sessionId: string | null, f:
     const date = str(f, "date"), time = str(f, "time");
     if (!date || !time) fail("Pick a date and time", "date");
     await (await getDb()).rpc("upsert_session", { id: sessionId ?? undefined, course_id: courseId, topic, starts_at: zonedToUtc(date, time, "Asia/Kolkata") });
-    return sessionId ? "Session updated. Students have been told." : "Session added";
+    return sessionId ? "Session updated. Students see the change on Home and Sessions." : "Session added";
   });
 }
 export async function setSessionStatus(id: string, status: "scheduled" | "cancelled") {
   return run(async () => {
     await (await getDb()).rpc("set_session_status", { id, status });
-    return status === "cancelled" ? "Session cancelled. Students have been told." : "Session is back on";
+    return status === "cancelled" ? "Session cancelled. Students see it on Home and Sessions." : "Session is back on";
   });
 }
 
@@ -399,7 +427,7 @@ export async function deleteAccount(userId?: string): Promise<Result> {
 }
 
 /** The viewer opened these course sections: clear their "new" counts. */
-export async function markSeen(courseId: string, sections: ("assignments" | "files" | "announcements" | "grades")[]) {
+export async function markSeen(courseId: string, sections: ("assignments" | "files" | "announcements" | "grades" | "sessions")[]) {
   try {
     await (await getDb()).rpc("mark_seen", { course_id: courseId, sections });
     revalidatePath("/", "layout");

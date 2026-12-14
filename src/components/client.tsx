@@ -334,8 +334,18 @@ export function SearchBox({ placeholder, value }: { placeholder: string; value: 
 }
 
 /** Records that the viewer opened a course section, which clears its red count. */
-export function MarkSeen({ courseId, sections }: { courseId: string; sections: ("assignments" | "files" | "announcements" | "grades")[] }) {
+export function MarkSeen({ courseId, sections }: { courseId: string; sections: ("assignments" | "files" | "announcements" | "grades" | "sessions")[] }) {
   const key = sections.join(",");
   useEffect(() => { markSeen(courseId, key.split(",") as typeof sections); }, [courseId, key]);
   return null;
+}
+
+/** Live label for a class: "Starting in 8 minutes", "Live now", or the fallback; refreshes every 20 seconds. */
+export function SessionWhen({ start, minutes, fallback }: { start: string; minutes: number; fallback: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(t); }, []);
+  const s = Date.parse(start), e = s + minutes * 60_000;
+  const label = now >= e ? "Ended" : now >= s ? "Live now" : s - now < 60 * 60_000 ? `Starting in ${Math.max(1, Math.ceil((s - now) / 60_000))} minute${Math.ceil((s - now) / 60_000) === 1 ? "" : "s"}` : fallback;
+  const live = label !== fallback || fallback === "Today";
+  return <div className="when">{live && label !== "Ended" ? <span className="live" /> : null}{label}</div>;
 }

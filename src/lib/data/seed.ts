@@ -82,10 +82,10 @@ export function buildSeed(now = new Date()): Seed {
   const D = { ai: dom("d-aiml", "AI/ML"), sql: dom("d-sql", "SQL"), de: dom("d-de", "Data Engineering"), py: dom("d-py", "Python"), web: dom("d-web", "Web") };
   const course = (id: string, o: Partial<Tables["courses"]> & { name: string; domain_id: string; instructor_id: string; start: Date }) => {
     const { start, ...rest } = o;
-    s.courses.push({ id, description: "", seats: 40, status: "open", schedule_text: "Mon–Fri · 9:30 PM IST", zoom_url: null, closed_at: null, files_expire_on: null, created_at: ago(40 * DAY), ...batch(start), ...rest });
+    s.courses.push({ id, description: "", seats: 40, status: "open", schedule_text: "Mon–Fri · 9:30 PM IST", meet_days: [], meet_time: null, meet_duration_min: 90, zoom_url: null, closed_at: null, files_expire_on: null, created_at: ago(40 * DAY), ...batch(start), ...rest });
     return id;
   };
-  const ml7 = course("c-ml7", { name: "AI/ML Batch 7", domain_id: D.ai, instructor_id: priya, start: ml7Start, status: "running", zoom_url: "https://zoom.us/j/8812004417", description: "Python, statistics, classical ML and a capstone. Evening US time." });
+  const ml7 = course("c-ml7", { name: "AI/ML Batch 7", domain_id: D.ai, instructor_id: priya, start: ml7Start, status: "running", zoom_url: "https://zoom.us/j/8812004417", meet_days: [1, 2, 3, 4, 5], meet_time: "21:30", description: "Python, statistics, classical ML and a capstone. Evening US time." });
   const ml6Start = w(-14);
   const ml6 = course("c-ml6", { name: "AI/ML Batch 6", domain_id: D.ai, instructor_id: priya, start: ml6Start, status: "closed", closed_at: iso(new Date(ml6Start.getTime() + 8 * 7 * DAY)), files_expire_on: ymd(new Date(ml6Start.getTime() + (8 * 7 + 90) * DAY)) });
   const sql2 = course("c-sql2", { name: "SQL Batch 2", domain_id: D.sql, instructor_id: karan, start: w(3), seats: 30, schedule_text: "Mon–Thu · 8:30 PM IST", description: "Queries, joins, window functions and query tuning on PostgreSQL." });
@@ -115,7 +115,7 @@ export function buildSeed(now = new Date()): Seed {
   for (let wk = 0; wk < 8; wk++) for (let d = 0; d < 5; d++) {
     const i = wk * 5 + d;
     const starts = at(ml7Start, wk * 7 + d, "16:00");
-    s.sessions.push({ id: `s-${++sn}`, course_id: ml7, starts_at: iso(starts), duration_min: 90, topic: topics[i], status: topics[i] === "Holiday" ? "cancelled" : "scheduled" });
+    s.sessions.push({ id: `s-${++sn}`, course_id: ml7, starts_at: iso(starts), duration_min: 90, topic: topics[i], status: topics[i] === "Holiday" ? "cancelled" : "scheduled", from_schedule: true, note: topics[i] === "Holiday" ? "Public holiday" : null, created_at: ago(40 * DAY), updated_at: ago(40 * DAY) });
   }
 
   // ---- course files: notes in Storage, recordings as links ----

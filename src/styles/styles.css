@@ -293,3 +293,15 @@ td.num{font-weight:500}
 .gb.draft{background:transparent;border:1px dashed var(--acc-ink);color:var(--acc-ink)}
 .gb.big{padding:6px 14px}.gb.big b{font-size:22px}.gb.big span{font-size:14px}
 a:has(> .gb):hover .gb{filter:brightness(1.1)}
+/* Weekday picker */
+.daypick{display:flex;flex-wrap:wrap;gap:6px}
+.daypick label{position:relative;cursor:pointer}
+.daypick input{position:absolute;opacity:0;pointer-events:none}
+.daypick span{display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink2);font-size:13.5px;font-weight:500}
+.daypick input:checked+span{background:var(--acc);border-color:var(--acc);color:var(--on-accent)}
+.daypick input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+/* Cancelled class card */
+.next.off{background:linear-gradient(135deg,#2a1416,#1a1112 60%,#231718)}
+.next.off .when{color:#ff9a9c;display:flex;align-items:center;gap:6px}
+.next.off h3{text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.75}
+.ico.r{background:color-mix(in srgb,#e5484d 14%,transparent);color:#e5484d}

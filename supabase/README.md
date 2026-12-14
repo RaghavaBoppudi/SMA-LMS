@@ -6,7 +6,7 @@ Run these in the Supabase SQL Editor. Never edit `setup-new-project.sql` or `app
 
 | Order | File | When |
 |---|---|---|
-| 1 | `setup-new-project.sql` | Once, on the empty project. Contains migrations 0001 to 0005 and the four course domains, in one transaction. |
+| 1 | `setup-new-project.sql` | Once, on the empty project. Contains migrations 0001 to 0006 and the four course domains, in one transaction. |
 | 2 | `set-first-admin.sql` | After the first administrator has signed in once with Google. Replace `<smatech-admin-email>` first. |
 
 ## An existing project that already runs SMELearn
@@ -20,8 +20,9 @@ Run only the migrations it does not have yet, in number order.
 | `0003_storage.sql` | Private storage buckets and their policies |
 | `0004_delete_accounts.sql` | Account deletion rules and `begin_delete_user` |
 | `0005_seen_and_quiet_announcements.sql` | `section_seen` and `mark_seen` for red counts; announcements no longer emailed |
+| `0006_class_schedule.sql` | Weekly class schedule that creates sessions automatically, cancelling one date or a range, Sessions counts; converts older courses' schedule text |
 
-New schema changes go in a new numbered file (0006 and on); then rerun `build-apply.mjs` so the one-paste scripts stay complete.
+New schema changes go in a new numbered file (0007 and on); then rerun `build-apply.mjs` so the one-paste scripts stay complete.
 
 ## Other files
 

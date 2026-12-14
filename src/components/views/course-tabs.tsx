@@ -5,9 +5,9 @@ import * as Q from "@/lib/queries";
 import * as A from "@/lib/actions";
 import { ActBtn, SheetForm } from "@/components/client";
 import { Banner, BtnLink, Empty, Fl, I, List, Pill, Row, SecH, Seg, Av, GradeBadge } from "@/components/ui";
-import { JoinButton, MessageButton } from "./common";
+import { JoinButton, MessageButton, ScheduleFields, SessionCard } from "./common";
 import { AnnounceForm, AssignmentSheet, CourseFileDrop, RequestsPicker } from "./course-client";
-import { fmtDay, fmtDue, fmtSize, fmtTime, fmtWhen, plural, relTime, startsLabel, tzLabel, utcToZoned } from "@/lib/format";
+import { fmtDay, fmtDue, fmtLongDate, fmtSize, fmtTime, fmtWhen, parseSchedule, plural, relTime, startsLabel, tzLabel, utcToZoned } from "@/lib/format";
 
 type Ctx = { v: Viewer; cv: { course: CourseCard; teaches: boolean; adminView: boolean; enrolled: boolean }; sp: Record<string, string> };
 const IST = "Asia/Kolkata";
@@ -20,18 +20,7 @@ export async function Home({ v, cv }: Ctx) {
   const label = h.next ? startsLabel(h.next.starts_at, tz) : null;
   return (
     <>
-      {h.next && c.status !== "draft" && c.status !== "closed" && (
-        <div className="next">
-          <div>
-            <div className="when">{label === "Today" || label?.startsWith("Starting") || label === "Live now" ? <span className="live" /> : null}{label ?? "Next session"}</div>
-            <h3>{h.next.topic}</h3>
-            <p>{stu ? fmtWhen(h.next.starts_at, tz) : `${fmtDay(h.next.starts_at, IST)} · ${fmtTime(h.next.starts_at, IST)} IST`}</p>
-          </div>
-          <div className="actions">
-            {c.zoom_url ? <JoinButton zoom={c.zoom_url} topic={h.next.topic} student={stu} email={v.email} /> : <span className="note" style={{ margin: 0 }}>The Zoom link hasn’t been posted yet.</span>}
-          </div>
-        </div>
-      )}
+      {h.next && c.status !== "draft" && c.status !== "closed" && <SessionCard session={h.next} course={c} tz={tz} student={stu} email={v.email} showCourse={false} />}
       {!stu && c.status !== "closed" && (!c.zoom_url || !h.assignments || !h.graders) && (
         <>
           <h2>Get this course ready</h2>
@@ -118,33 +107,82 @@ export async function Assignments({ v, cv }: Ctx) {
   );
 }
 
-export async function Sessions({ cv }: Ctx) {
+export async function Sessions({ v, cv, sp }: Ctx) {
   const c = cv.course;
-  const sessions = await Q.courseSessions(c.id);
-  const upcoming = sessions.filter((s) => Date.parse(s.starts_at) > Date.now() - 3 * 3600_000);
+  const stu = !cv.teaches;
+  const tz = stu ? v.time_zone : IST;
+  const [sessions, seenAt] = await Promise.all([Q.courseSessions(c.id), stu ? Q.lastSeen(v, c.id, "sessions") : undefined]);
+  const notOver = (s: { starts_at: string; duration_min: number }) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now();
+  const upcoming = sessions.filter(notOver);
   const past = sessions.length - upcoming.length;
+  const all = sp.all === "1";
+  const shown = all ? upcoming : upcoming.filter((s) => Date.parse(s.starts_at) < Date.now() + 14 * 864e5);
+  const next = upcoming.find((s) => s.status === "scheduled");
+  const today = (iso: string) => startsLabel(iso, tz);
+  const changed = (s: { updated_at: string }) => stu && seenAt !== undefined && s.updated_at > seenAt;
+  const pill = (s: (typeof sessions)[number]) => {
+    const l = today(s.starts_at);
+    if (s.status === "cancelled") return <Pill c="r">Cancelled</Pill>;
+    if (l === "Live now") return <Pill c="g">Live now</Pill>;
+    if (l === "Today" || l?.startsWith("Starting")) return <Pill c="o">Today</Pill>;
+    if (changed(s)) return <Pill c="o">Updated</Pill>;
+    return null;
+  };
+  const when = (iso: string) => stu ? `${fmtDay(iso, tz)} · ${fmtTime(iso, tz)} ${tzLabel(tz)}` : `${fmtDay(iso, IST)} · ${fmtTime(iso, IST)} IST`;
+  const sub = (s: (typeof sessions)[number]) => [s.topic, s.status === "cancelled" && s.note ? s.note : null, changed(s) && s.status !== "cancelled" ? "Time or topic changed" : null].filter(Boolean).join(" · ");
+  const list = shown.length ? (
+    <List>
+      {shown.map((s) => {
+        const row = <Row key={s.id} t={when(s.starts_at)} s={sub(s)} ic={s.status === "cancelled" ? "xmark_circle" : "calendar"} ict={s.status === "cancelled" ? "r" : today(s.starts_at) === "Today" ? "o" : ""} dim={s.status === "cancelled"} button={!stu} rt={pill(s)} chev={!stu} />;
+        return stu ? row : <SessionForm key={s.id} courseId={c.id} session={s} row={row} />;
+      })}
+    </List>
+  ) : <Empty ic="calendar" t="No upcoming classes" s={stu ? "Your instructor hasn’t scheduled any classes yet." : "Set a weekly schedule, or add single classes."} />;
+  const more = upcoming.length - shown.length;
   return (
     <>
-      <List>
-        <Row t="Zoom meeting link" s={c.zoom_url ?? "Not set yet. Students will see “Link not posted yet”."} ic="link" ict="o" chev={false} rt={<ZoomForm course={c} />} />
-      </List>
-      <p className="note">Only signed-in Zoom users can join. Students are asked to sign in to Zoom with the same Google account. Attendance isn’t tracked in v1.</p>
-      <SecH t="Schedule"><SessionForm courseId={c.id} /></SecH>
-      {upcoming.length ? (
-        <List>
-          {upcoming.map((s) => {
-            const lbl = startsLabel(s.starts_at, IST);
-            return (
-              <SessionForm key={s.id} courseId={c.id} session={s} row={
-                <Row t={`${fmtDay(s.starts_at, IST)} · ${fmtTime(s.starts_at, IST)} IST`} s={s.topic} ic="calendar" ict={lbl === "Today" ? "o" : ""} button
-                  rt={s.status === "cancelled" ? <Pill>Cancelled</Pill> : lbl === "Today" || lbl?.startsWith("Starting") ? <Pill c="o">Tonight</Pill> : null} chev />
-              } />
-            );
-          })}
-        </List>
-      ) : <Empty ic="calendar" t="No upcoming sessions" s="Add the sessions students should join." />}
-      {past > 0 && <p className="note">{plural(past, "earlier session")} not shown.</p>}
+      {next && c.status !== "closed" && <div style={{ marginBottom: 16 }}><SessionCard session={next} course={c} tz={tz} student={stu} email={v.email} showCourse={false} /></div>}
+      {!stu && (
+        <>
+          <List>
+            <Row t="Zoom meeting link" s={c.zoom_url ?? "Not set yet. Students will see “Link not posted yet”."} ic="link" ict="o" chev={false} rt={<ZoomForm course={c} />} />
+            <ScheduleForm course={c} row={<Row t="Weekly schedule" s={c.meet_days.length && c.meet_time ? `${c.schedule_text} · ${c.meet_duration_min} min · ${fmtLongDate(c.starts_on)} to ${fmtLongDate(c.ends_on)}` : "Not set. Pick the class days and time, and every class is added for you."} ic="calendar" ict="o" button />} />
+            <CancelForm courseId={c.id} row={<Row t="Cancel classes" s="One date or a range, such as a holiday week. Students see it on Home." ic="xmark_circle" ict="r" button />} />
+          </List>
+          <p className="note">Only signed-in Zoom users can join. Students are asked to sign in to Zoom with the same Google account. Attendance isn’t tracked in v1.</p>
+        </>
+      )}
+      <SecH t={all ? "All upcoming classes" : "Next two weeks"}>{!stu && <SessionForm courseId={c.id} />}</SecH>
+      {list}
+      {more > 0 && <p className="note"><Link href={`/courses/${c.id}/sessions?all=1`}>Show all {upcoming.length} upcoming classes</Link></p>}
+      {past > 0 && <p className="note">{plural(past, "earlier class", "earlier classes")} not shown.</p>}
     </>
+  );
+}
+
+function ScheduleForm({ course: c, row }: { course: CourseCard; row: React.ReactNode }) {
+  const guess = c.meet_time ? { days: c.meet_days, time: c.meet_time } : parseSchedule(c.schedule_text) ?? { days: [1, 2, 3, 4, 5], time: "21:30" };
+  return (
+    <SheetForm trigger={{ label: "Edit" }} row={row} title="Weekly schedule" ok="Save schedule" action={A.setCourseSchedule.bind(null, c.id)}>
+      <ScheduleFields days={guess.days} time={guess.time} duration={c.meet_duration_min} />
+      <small className="note" style={{ margin: 0 }}>Classes are created on these days from {fmtLongDate(c.starts_on)} to {fmtLongDate(c.ends_on)}. Changing the schedule updates future classes only; cancelled days stay cancelled, and classes you edited by hand are kept.</small>
+    </SheetForm>
+  );
+}
+
+function CancelForm({ courseId, row }: { courseId: string; row: React.ReactNode }) {
+  const tomorrow = utcToZoned(new Date(Date.now() + 864e5).toISOString(), IST).ymd;
+  return (
+    <SheetForm trigger={{ label: "Cancel" }} row={row} title="Cancel classes" ok="Save" action={A.cancelSessions.bind(null, courseId)}>
+      <Fl label="What to do">
+        <select className="inp" name="mode"><option value="cancel">Cancel the classes on these dates</option><option value="restore">Put cancelled classes back on</option></select>
+      </Fl>
+      <div className="two">
+        <Fl label="Date" name="from"><input className="inp" type="date" name="from" defaultValue={tomorrow} /></Fl>
+        <Fl label="Until (optional)" name="to" hint="Leave empty for one day."><input className="inp" type="date" name="to" /></Fl>
+      </div>
+      <Fl label={<>Note for students <span style={{ fontWeight: 400 }}>(optional)</span></>} name="note"><input className="inp" name="note" maxLength={200} placeholder="e.g. Public holiday. We resume on Monday." /></Fl>
+    </SheetForm>
   );
 }
 

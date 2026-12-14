@@ -178,7 +178,7 @@ All database setup is in one file, `supabase/setup-new-project.sql`, generated f
 
 | Run order | File | When | What it does |
 |---|---|---|---|
-| 1 | `supabase/setup-new-project.sql` | Now, on the empty project | Migrations 0001 to 0005 (tables, row-level security, helper and guarded functions, sign-up trigger, storage buckets and policies, account-deletion rules, the "new" counts on course sections), then the four course domains |
+| 1 | `supabase/setup-new-project.sql` | Now, on the empty project | Migrations 0001 to 0006 (tables, row-level security, helper and guarded functions, sign-up trigger, storage buckets and policies, account-deletion rules, the "new" counts on course sections, the weekly class schedule), then the four course domains |
 | 2 | `supabase/set-first-admin.sql` | Step 9, after the first administrator signs in once | Makes `<smatech-admin-email>` an administrator and shows the result |
 
 1. Open **SQL Editor** in `smelearn-prod` and click **New query**.
@@ -477,7 +477,7 @@ gantt
 | Phase | Actions | Done when |
 |---|---|---|
 | A. Prepare | Steps 1 and 2. Collect approvals for purchases. Merge `smelearn-v1` into `main`. | SMATech owns the domain and the code is on `main` |
-| B. Provision | Steps 3 and 4. Create `smelearn-prod` (and optionally `smelearn-staging`), apply migrations 0001 to 0005, seed domains; create the Vercel team and import the repository. | Tables and buckets exist; Vercel project exists |
+| B. Provision | Steps 3 and 4. Create `smelearn-prod` (and optionally `smelearn-staging`), apply migrations 0001 to 0006, seed domains; create the Vercel team and import the repository. | Tables and buckets exist; Vercel project exists |
 | C. Connect | Steps 5, 6 and 7. Google OAuth client and consent screen; Supabase Google provider and URLs; Resend domain and key. | Resend domain verified; Google provider saved |
 | D. Deploy | Step 8. Set environment variables, deploy, attach `<app-host>`, test the cron job. | `https://<app-host>` shows the sign-in page over HTTPS |
 | E. Verify | Step 9. First administrator, `npm run test:live` against production, manual role walkthrough. | All checks pass; emails arrive in the inbox |

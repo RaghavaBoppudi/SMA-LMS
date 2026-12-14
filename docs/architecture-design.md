@@ -18,6 +18,7 @@
 | Data model | Twenty-one tables instead of eighteen. Added `course_graders` (a course's grader roster), `app_settings` (organization-wide settings) and `section_seen` (for "new" counts). |
 | Announcements | Shown only inside the portal; they are not emailed. |
 | Notifications | Red counts on course sections and in the sidebar show what is new or waiting (section 10). |
+| Class schedule | A weekly schedule creates every class automatically; instructors cancel one date or a range; students get a Join card on Home (section 10). |
 | Course content | The course "Files" tab is named "Course content". |
 | Downloads | Students, graders and instructors can download each submitted file. |
 | Account deletion | Added. Administrators can delete any account from People; every user can delete their own account from Settings. A warning lists what is deleted and requires typing DELETE. |
@@ -159,10 +160,10 @@ erDiagram
 | `private.contacts` | Email and phone, readable only by the owner and server jobs | `user_id`, `email`, `phone` |
 | `staff_invites` | One-time staff invitations | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `used_at`, `revoked_at` |
 | `domains` | Course families (AI/ML, SQL, Data Engineering, Python) | `name` |
-| `courses` | One cohort | `domain_id`, `instructor_id`, `starts_on`, `ends_on`, `seats`, `status`, `schedule_text`, `zoom_url`, `closed_at`, `files_expire_on` |
+| `courses` | One cohort | `domain_id`, `instructor_id`, `starts_on`, `ends_on`, `seats`, `status`, `schedule_text`, `meet_days`, `meet_time`, `meet_duration_min`, `zoom_url`, `closed_at`, `files_expire_on` |
 | `course_graders` | **New.** The graders attached to a course | `course_id`, `grader_id` |
 | `enrollments` | A student in a course | `course_id`, `student_id`, `status` (requested, approved, rejected, withdrawn, removed), `decided_by`, `decided_at` |
-| `sessions` | Live classes | `course_id`, `starts_at` (UTC), `duration_min`, `topic`, `status` |
+| `sessions` | Live classes, created from the weekly schedule or added singly | `course_id`, `starts_at` (UTC), `duration_min`, `topic`, `status`, `from_schedule`, `note` (reason shown when cancelled), `updated_at` |
 | `course_files` | Notes and recording links | `course_id`, `kind`, `title`, `storage_path` or `url` |
 | `announcements` | Course posts | `course_id`, `title`, `body`, `author_id`, `emailed_at` |
 | `assignments` | Work to submit | `course_id`, `due_at`, `points`, `allowed_types`, `late_policy`, `published_at` |
@@ -414,6 +415,27 @@ flowchart TD
 
 The last active administrator cannot be deleted. An instructor who still teaches a course cannot be deleted until the course is removed or handed over; deactivation is available instead.
 
+### Class schedule and sessions
+
+When an instructor creates a course they pick the class days (any of Monday to Sunday), a start time in India time and a length. Every matching day between the start and end dates becomes a session automatically; no class is entered by hand. The instructor can later:
+
+- **Edit the weekly schedule** (Sessions tab, Weekly schedule). Future classes are added or removed to match; cancelled days stay cancelled; classes edited by hand are kept.
+- **Cancel classes** on one date or a range (Sessions tab, Cancel classes), with an optional note for students, and put them back the same way.
+- **Edit or cancel a single class**, or add an extra one.
+
+Students see the next class as a card at the top of Home and of the course's Home and Sessions tabs: "Starting in 10 minutes" (updating live), "Live now" while it runs, otherwise "Today", "Tomorrow" or the date, with a **Join session** button that opens the Zoom link. A cancelled class in the next two days shows as a red "Session cancelled" card with the instructor's note and no Join button. Times show in the student's own time zone.
+
+Home also has a **Needs your attention** list: overdue assignments that still accept late work, assignments due within three days (Submit), class schedule changes (See sessions), new announcements (Read), new grades (View) and new course content (Open). Nothing is emailed for these.
+
+```mermaid
+flowchart LR
+  A["Instructor sets days, time, length"] --> B["set_course_schedule"]
+  B --> C["Trigger: sync_sessions<br/>adds or removes future classes"]
+  D["Instructor cancels a date or range"] --> E["cancel_sessions<br/>status cancelled, note"]
+  C --> F["Student Home and Sessions<br/>Join card, red count"]
+  E --> F
+```
+
 ### Notifications: red counts
 
 A red dot with a number appears on course section tabs and on the course's entry in the sidebar when something needs the person's attention.
@@ -423,6 +445,7 @@ A red dot with a number appears on course section tabs and on the course's entry
 | Student | Assignments | Published assignments not yet submitted, posted since the student last opened Assignments | The student opens the tab, or submits |
 | Student | Course content | Notes and recording links added since the last visit | The student opens the tab |
 | Student | Announcements | Announcements posted since the last visit | The student opens the tab |
+| Student | Sessions | Classes in the coming week that were added, moved or cancelled since the last visit (before the first visit: since the student joined) | The student opens the tab |
 | Student | Grades | Grades released since the last visit (also shown on the sidebar's Grades item) | The student opens the tab or the Grades page |
 | Instructor (and administrator in a course) | People | Join requests waiting for a decision | Each request is approved or rejected |
 | Instructor (and administrator in a course) | Grades | Draft grades waiting for approval | The grades are approved |
@@ -456,7 +479,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 **Configuration.** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM` and `CRON_SECRET`, set per environment. Locally they are kept in `.env.local`, which is excluded from version control. The Google OAuth client belongs to SMATech's Google Cloud project and is entered in Supabase; its consent screen must be set to "In production" before launch.
 
-**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0005 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
+**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0006 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
 
 ## 12. Security
 
@@ -496,7 +519,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 | Test | Scope | Result (14 December 2026) |
 |---|---|---|
-| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, outbox permissions, account deletion | 75 checks passed |
+| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, weekly schedule and cancelling, outbox permissions, account deletion | 86 checks passed |
 | Upgrade test | The combined script applied over the previous LMS schema; existing users kept, administrator restored, demonstration accounts removed | Passed |
 | Live smoke test (`npm run test:live`) | Run against the SMATech Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion; cleans up after itself | 27 checks passed |
 | Interface walkthrough | Student, grader, instructor and administrator journeys in the browser | Passed |

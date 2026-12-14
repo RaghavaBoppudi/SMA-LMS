@@ -16,6 +16,7 @@
 - Twenty-one tables instead of eighteen: `course_graders`, `app_settings` and `section_seen` were added (section 5).
 - Announcements are shown only in the portal and are no longer emailed (section 10).
 - Red counts on course sections show what is new or waiting (section 7).
+- Courses have a weekly class schedule that creates every session automatically; instructors cancel one date or a range; students get a Join session card and a Needs your attention list on Home (section 7).
 - The course "Files" tab is named "Course content"; submitted files have download buttons for students and staff (section 7).
 - Account deletion was added for administrators and for every user (section 8).
 - Only administrators invite staff; instructors add existing graders to their courses (section 8).
@@ -75,7 +76,7 @@ The administrative client is the one place where a bug could leak data, which is
 
 ## 5. Data model
 
-Twenty-one tables in migrations 0001 to 0005, named in the prototype's terms (course, instructor, grader, domain).
+Twenty-one tables in migrations 0001 to 0006, named in the prototype's terms (course, instructor, grader, domain).
 
 ### People and access
 
@@ -93,10 +94,10 @@ Twenty-one tables in migrations 0001 to 0005, named in the prototype's terms (co
 | Table | Key columns | Design note |
 |---|---|---|
 | `domains` | `name` | Drives the one-active-course-per-domain rule. Seeded with AI/ML, SQL, Data Engineering and Python. |
-| `courses` | `domain_id`, `name`, `description`, `instructor_id`, `starts_on`, `ends_on`, `seats`, `status`, `schedule_text`, `zoom_url`, `closed_at`, `files_expire_on` | One instructor per course. `files_expire_on` is set from `app_settings` when the course closes. |
+| `courses` | `domain_id`, `name`, `description`, `instructor_id`, `starts_on`, `ends_on`, `seats`, `status`, `schedule_text`, `meet_days`, `meet_time`, `meet_duration_min`, `zoom_url`, `closed_at`, `files_expire_on` | One instructor per course. `files_expire_on` is set from `app_settings` when the course closes. |
 | `course_graders` | `course_id`, `grader_id` | **New.** The course's grader roster. Assignment graders are chosen from it. |
 | `enrollments` | `course_id`, `student_id`, `status`, `decided_by`, `decided_at` | Approval locks the course row and counts seats. |
-| `sessions` | `course_id`, `starts_at` (UTC), `duration_min`, `topic`, `status` | Shown in each viewer's time zone. |
+| `sessions` | `course_id`, `starts_at` (UTC), `duration_min`, `topic`, `status`, `from_schedule`, `note`, `created_at`, `updated_at` | Shown in each viewer's time zone. Rows with `from_schedule` are created and kept in step with the course's weekly schedule (migration 0006). |
 | `course_files` | `course_id`, `kind` (note, recording), `title`, `storage_path` or `url`, `size_bytes`, `uploaded_by` | Notes are files in Storage; recordings are links. |
 | `announcements` | `course_id`, `title`, `body`, `author_id`, `emailed_at` | Emailed to approved students. |
 
@@ -168,6 +169,8 @@ Every table has row-level security enabled. Each rule is written once as a helpe
 | Close a course | `close_course` | Course instructor only | Administrators refused; sets file expiry |
 | Sessions, notes, recordings, Zoom link | `upsert_session`, `set_session_status`, `add_course_file`, `remove_course_file`, `set_zoom_url` | Course instructor | Course not closed |
 | Announcements and messages | `post_announcement`, `delete_announcement`, `message_student` | Course instructor | Announcements are not emailed; messages are emailed with no reply-to |
+| Weekly class schedule | `set_course_schedule` (a trigger runs `private.sync_sessions` when the schedule or dates change) | Course instructor | Course not closed; at least one day; 15 to 300 minutes |
+| Cancel or restore classes | `cancel_sessions` (one date or a range, optional note) | Course instructor | Range at most a year |
 | Clear "new" counts | `mark_seen` | Anyone who can see the course content | Records only the caller's own time |
 | Course grader roster | `add_course_grader`, `remove_course_grader` | Course instructor | Email must belong to an existing grader account |
 | Create or edit an assignment | `upsert_assignment`, `set_assignment_graders` | Course instructor | Graders hold the grader role |
@@ -203,7 +206,9 @@ Each prototype view became one Next.js page, and each button handler became one 
 | Activity log | `/admin/audit` | None |
 | Settings (all roles) | `/settings` | `updatePrefs`, `updateTimeZone`, `updateSettings` (administrators), `signOut`, `deleteAccount` |
 
-Red counts: students see new assignments not yet submitted, new course content, new announcements and newly released grades since they last opened each tab; instructors see join requests on People and draft grades to approve on Grades; graders see submissions to grade beside each course in the sidebar. Opening a tab calls `markSeen`.
+Class schedule: the New course form and the Sessions tab's Weekly schedule take class days, a start time (India time) and a length; `set_course_schedule` saves them and the database creates every class. Cancel classes takes one date or a range and an optional note. Students have a Sessions tab, a Join session card on Home (live "Starting in N minutes" label), a red "Session cancelled" card for cancelled classes in the next two days, and a Needs your attention list.
+
+Red counts: students see classes added, moved or cancelled in the coming week, new assignments not yet submitted, new course content, new announcements and newly released grades since they last opened each tab; instructors see join requests on People and draft grades to approve on Grades; graders see submissions to grade beside each course in the sidebar. Opening a tab calls `markSeen`.
 
 Gradebook: on the instructor's Grades tab, each submitted cell shows the grade as a badge such as "9 / 10", green at 80% or more, amber from 60%, red below, and outlined while still a draft (or Ungraded) and a View button that opens the submission's grading page; cells with no submission read "Not submitted", or "Missing" after the due date.
 
@@ -332,7 +337,7 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 ### Applying the database
 
 - **The project that held the earlier LMS schema:** run `supabase/apply-to-existing-project.sql` once in the SQL Editor. It runs in one transaction, removes the earlier tables, creates the SMELearn schema, keeps existing sign-ins, restores the administrator and removes demonstration accounts.
-- **A new project (production):** run `supabase/setup-new-project.sql` once. It contains migrations 0001 to 0005 and the domain seed in one transaction. After the first administrator signs in, run `supabase/set-first-admin.sql` with their email.
+- **A new project (production):** run `supabase/setup-new-project.sql` once. It contains migrations 0001 to 0006 and the domain seed in one transaction. After the first administrator signs in, run `supabase/set-first-admin.sql` with their email.
 - Both one-paste scripts are generated from the numbered migrations by `node supabase/tests/build-apply.mjs`; they are not edited by hand.
 
 ### How a change reaches production
@@ -359,7 +364,7 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 
 | Suite | Command | Coverage | Result (14 December 2026) |
 |---|---|---|---|
-| Database flow test | `npm run test:db` | Applies all migrations to an in-process Postgres and exercises every rule as each role: invitations, privacy, enrollment and seats, uploads and storage paths, executables, holds, grading and approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion. Also tests the upgrade script against the earlier schema. | 75 checks passed; upgrade passed |
+| Database flow test | `npm run test:db` | Applies all migrations to an in-process Postgres and exercises every rule as each role: invitations, privacy, enrollment and seats, uploads and storage paths, executables, holds, grading and approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion. Also tests the upgrade script against the earlier schema. | 86 checks passed; upgrade passed |
 | Live smoke test | `npm run test:live` | Runs against the configured Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion. Removes everything it creates. | 27 checks passed |
 | Upload test files | `test-files/README.md` | Six valid and eight invalid files for manual testing through the interface | Each file behaves as documented |
 
@@ -371,8 +376,9 @@ The database flow test is the most valuable suite in the project, because a data
 
 | Area | Status |
 |---|---|
-| Schema, row-level security, guarded functions, storage buckets and policies | Done (migrations 0001 to 0005) |
+| Schema, row-level security, guarded functions, storage buckets and policies | Done (migrations 0001 to 0006) |
 | Red "new" counts on course sections and the sidebar | Done |
+| Weekly class schedule, cancelling dates, student Join card and attention list on Home | Done |
 | Download buttons for submitted files (student, grader, instructor) | Done |
 | Google sign-in, onboarding, deactivation | Done |
 | Staff invitations by administrators; course grader roster | Done |

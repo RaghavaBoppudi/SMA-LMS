@@ -157,6 +157,26 @@ ok((await db.query("select count(*)::int n from public.email_outbox where templa
 ok((await as(admin, "select summary from public.audit_log where kind = 'grades'")).length >= 2, "grade changes are in the activity log");
 ok((await as(inst, "select * from public.audit_log")).length === 0, "only admins read the activity log");
 
+console.log("Weekly schedule and cancelling classes");
+await fails(rpc(stu, "set_course_schedule", { course_id: course, days: [1, 2, 3, 4, 5], time: "21:30", duration_min: 90, schedule_text: "x" }), /permission/, "students can't set the schedule");
+await fails(rpc(inst, "set_course_schedule", { course_id: course, days: [], time: "21:30", duration_min: 90, schedule_text: "x" }), /Pick at least one day/, "a schedule needs at least one day");
+const made = await rpc(inst, "set_course_schedule", { course_id: course, days: [1, 2, 3, 4, 5], time: "21:30", duration_min: 90, schedule_text: "Mon–Fri · 9:30 PM IST" });
+const planned = (await db.query("select count(*)::int n from generate_series('2027-01-04'::date, '2027-02-26'::date, '1 day') d where extract(isodow from d) between 1 and 5")).rows[0].n;
+ok(made === planned, `a Mon–Fri schedule creates one class per weekday (${made})`);
+const first = (await db.query("select starts_at from public.sessions where course_id = $1 order by starts_at limit 1", [course])).rows[0].starts_at;
+ok(new Date(first).toISOString() === "2027-01-04T16:00:00.000Z", "classes start at 9:30 PM India time (16:00 UTC)");
+ok((await as(stu, "select id from public.sessions where course_id = $1", [course])).length === made, "enrolled students see every class");
+const nCancel = await rpc(inst, "cancel_sessions", { course_id: course, from: "2027-01-11", to: "2027-01-15", cancel: true, note: "Holiday week" });
+ok(nCancel === 5, "cancelling a date range cancels each class in it");
+ok((await as(stu, "select note from public.sessions where course_id = $1 and status = 'cancelled'", [course])).every((r) => r.note === "Holiday week"), "students see the cancellation note");
+await rpc(inst, "set_course_schedule", { course_id: course, days: [2, 4], time: "21:30", duration_min: 60, schedule_text: "Tue & Thu · 9:30 PM IST" });
+const after2 = (await db.query("select count(*)::int n, count(*) filter (where status = 'cancelled')::int c, min(duration_min) m from public.sessions where course_id = $1", [course])).rows[0];
+ok(after2.n === 16 && after2.c === 2 && after2.m === 60, "changing to Tue & Thu keeps the cancelled Tue and Thu, drops the rest and applies the new length");
+ok(await rpc(inst, "cancel_sessions", { course_id: course, from: "2027-01-12", to: null, cancel: false }) === 1, "a single cancelled day can be put back");
+await fails(rpc(inst, "cancel_sessions", { course_id: course, from: "2027-01-20", to: "2027-01-10", cancel: true }), /on or after/, "an end date before the start is refused");
+await rpc(stu, "mark_seen", { course_id: course, sections: ["sessions"] });
+ok((await as(stu, "select section from public.section_seen where section = 'sessions'")).length === 1, "students can mark Sessions as seen");
+
 console.log("Resubmission, deactivation, closing");
 const b2 = await rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "v2.py", size: 50, type: "text/x-python" }] });
 ok(b2.version === 2, "a resubmission gets version 2");
@@ -176,7 +196,7 @@ await rpc(inst, "post_announcement", { course_id: course, title: "Room change", 
 ok((await db.query("select count(*)::int n from public.email_outbox")).rows[0].n === before, "announcements are not emailed");
 ok((await as(stu, "select title from public.announcements where course_id = $1 and title = 'Room change'", [course])).length === 1, "students see the announcement in the portal");
 await rpc(stu, "mark_seen", { course_id: course, sections: ["announcements", "grades"] });
-ok((await as(stu, "select section from public.section_seen")).length === 2, "a student records which sections they've seen");
+ok((await as(stu, "select section from public.section_seen where section in ('announcements', 'grades')")).length === 2, "a student records which sections they've seen");
 ok((await as(inst, "select * from public.section_seen")).length === 0, "nobody else can read another person's seen times");
 const outsider = await signUp("outsider@gmail.com", "Out Sider");
 await fails(rpc(outsider, "mark_seen", { course_id: course, sections: ["grades"] }), /permission/, "can't mark a course you're not in");

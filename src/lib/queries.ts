@@ -4,7 +4,7 @@ import "server-only";
 
 import { cache } from "react";
 import { getDb, type Db } from "./data";
-import type { Assignment, Course, Grade, GradingHold, Profile, RubricCriterion, Submission, SubmissionFile, Tables } from "./data/types";
+import type { Assignment, Course, Grade, GradingHold, Profile, RubricCriterion, SeenSection, Session, Submission, SubmissionFile, Tables } from "./data/types";
 
 const HOLD_MS = 30 * 60_000;
 const uniq = <T,>(a: T[]) => [...new Set(a)];
@@ -75,8 +75,8 @@ export const getSidebar = cache(async (v: Viewer) => {
 });
 
 // ---------------- "needs attention" counts ----------------
-export type Badges = { assignments: number; files: number; announcements: number; grades: number; people: number };
-const NO_BADGES: Badges = { assignments: 0, files: 0, announcements: 0, grades: 0, people: 0 };
+export type Badges = { assignments: number; files: number; announcements: number; grades: number; people: number; sessions: number };
+const NO_BADGES: Badges = { assignments: 0, files: 0, announcements: 0, grades: 0, people: 0, sessions: 0 };
 const after = (t: string | null | undefined, since: string | undefined) => !!t && (!since || t > since);
 
 /**
@@ -91,18 +91,25 @@ export const courseBadges = cache(async (v: Viewer, courseIds: string[]): Promis
   if (!courseIds.length) return out;
   const db = await getDb();
   if (v.role === "student") {
-    const [seen, assignments, files, anns, subs] = await Promise.all([
+    const [seen, assignments, files, anns, subs, sessions, ens] = await Promise.all([
       // Tolerates a database without migration 0005 yet: everything counts as unseen.
       db.select("section_seen", { user_id: v.id, course_id: courseIds }).catch(() => []),
       db.select("assignments", { course_id: courseIds }),
       db.select("course_files", { course_id: courseIds }),
       db.select("announcements", { course_id: courseIds }),
       db.select("submissions", { student_id: v.id }),
+      db.select("sessions", { course_id: courseIds }),
+      db.select("enrollments", { student_id: v.id, course_id: courseIds }),
     ]);
     const last = (c: string, s: string) => seen.find((x) => x.course_id === c && x.section === s)?.seen_at;
     const done = new Set(subs.filter((x) => x.current_version > 0).map((x) => x.assignment_id));
     for (const a of assignments) if (a.published_at && !done.has(a.id) && after(a.published_at, last(a.course_id, "assignments"))) out.get(a.course_id)!.assignments++;
     for (const f of files) if (after(f.created_at, last(f.course_id, "files"))) out.get(f.course_id)!.files++;
+    // classes in the coming week that were added, moved or cancelled since the student last looked
+    const soon = (s: { starts_at: string; duration_min: number }) => { const t = Date.parse(s.starts_at); return t + s.duration_min * 60_000 > Date.now() && t < Date.now() + 7 * 864e5; };
+    // before the first visit, only changes made after the student joined count
+    const joined = (c: string) => ens.find((e) => e.course_id === c)?.decided_at ?? undefined;
+    for (const s of sessions) if (soon(s) && after(s.updated_at, last(s.course_id, "sessions") ?? joined(s.course_id))) out.get(s.course_id)!.sessions++;
     for (const x of anns) if (x.author_id !== v.id && after(x.created_at, last(x.course_id, "announcements"))) out.get(x.course_id)!.announcements++;
     const done2 = subs.filter((x) => x.current_version > 0);
     const grades = done2.length ? await db.select("grades", { submission_id: done2.map((x) => x.id), status: "approved" }) : [];
@@ -123,7 +130,7 @@ export const courseBadges = cache(async (v: Viewer, courseIds: string[]): Promis
   }
   return out;
 });
-export const badgeTotal = (b?: Badges) => (b ? b.assignments + b.files + b.announcements + b.grades + b.people : 0);
+export const badgeTotal = (b?: Badges) => (b ? b.assignments + b.files + b.announcements + b.grades + b.people + b.sessions : 0);
 
 // ---------------- student ----------------
 export async function studentHome(v: Viewer) {
@@ -135,18 +142,30 @@ export async function studentHome(v: Viewer) {
   const cs = await cards(db, all);
   const mine = cs.filter((c) => approvedIds.includes(c.id));
   const live = mine.filter((c) => c.status !== "closed");
-  const [sessions, assignments, subs] = await Promise.all([
-    live.length ? db.select("sessions", { course_id: live.map((c) => c.id), status: "scheduled" }) : [],
+  const [allSessions, assignments, subs] = await Promise.all([
+    live.length ? db.select("sessions", { course_id: live.map((c) => c.id) }) : [],
     live.length ? db.select("assignments", { course_id: live.map((c) => c.id) }) : [],
     db.select("submissions", { student_id: v.id }),
   ]);
-  const next = sessions.filter((s) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  const notOver = (s: Session) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now();
+  const upcoming = allSessions.filter(notOver).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const next = upcoming.find((s) => s.status === "scheduled");
+  // cancelled classes in the next two days, so nobody waits for a class that isn't happening
+  const cancelled = upcoming.filter((s) => s.status === "cancelled" && Date.parse(s.starts_at) < Date.now() + 2 * 864e5);
   const submitted = new Set(subs.filter((s) => s.current_version > 0).map((s) => s.assignment_id));
-  const due = assignments.filter((a) => a.published_at && Date.parse(a.due_at) > Date.now() && !submitted.has(a.id)).sort((a, b) => a.due_at.localeCompare(b.due_at));
+  const open = assignments.filter((a) => a.published_at && !submitted.has(a.id));
+  const due = open.filter((a) => Date.parse(a.due_at) > Date.now()).sort((a, b) => a.due_at.localeCompare(b.due_at));
+  const overdue = open.filter((a) => Date.parse(a.due_at) <= Date.now() && a.late_policy === "accept" && Date.parse(a.due_at) > Date.now() - 14 * 864e5);
+  const badges = await courseBadges(v, live.map((c) => c.id));
   const cn = byId(cs);
+  const withCourse = <T extends { course_id: string }>(x: T) => ({ ...x, course: cn.get(x.course_id)! });
   return {
     next: next ? { session: next, course: cn.get(next.course_id)! } : null,
-    due: due.slice(0, 3).map((a) => ({ ...a, courseName: cn.get(a.course_id)?.name ?? "" })),
+    cancelled: cancelled.map(withCourse),
+    soon: due.filter((a) => Date.parse(a.due_at) < Date.now() + 3 * 864e5).map(withCourse),
+    overdue: overdue.map(withCourse),
+    updates: live.map((c) => ({ course: c, ...(badges.get(c.id) ?? NO_BADGES) })).filter((b) => b.announcements + b.grades + b.sessions + b.files > 0),
+    due: due.filter((a) => Date.parse(a.due_at) >= Date.now() + 3 * 864e5).slice(0, 3).map((a) => ({ ...a, courseName: cn.get(a.course_id)?.name ?? "" })),
     mine,
     requested: cs.filter((c) => requestedIds.includes(c.id)),
   };
@@ -281,6 +300,13 @@ export async function courseHome(id: string) {
   const next = sessions.filter((s) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] ?? null;
   const latest = ann.sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
   return { next, latest, graders: graders.length, assignments: assignments.length };
+}
+
+/** When the viewer last opened a course section (undefined if never). */
+export async function lastSeen(v: Viewer, courseId: string, section: SeenSection) {
+  const db = await getDb();
+  const rows = await db.select("section_seen", { user_id: v.id, course_id: courseId, section }).catch(() => []);
+  return rows[0]?.seen_at as string | undefined;
 }
 
 export async function courseSessions(id: string) {

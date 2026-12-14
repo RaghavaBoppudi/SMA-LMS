@@ -26,7 +26,7 @@ In Supabase, open **SQL Editor**.
   It removes the old tables, creates the SMELearn ones and keeps everyone who has signed in.
   It runs in one transaction.
 - **New, empty project (production):** paste `supabase/setup-new-project.sql` and run it. It contains
-  migrations 0001 to 0005 and the course domains, in one transaction.
+  migrations 0001 to 0006 and the course domains, in one transaction.
 
 Step 1 also creates the private storage buckets `submissions`, `course-files` and `exports`.
 

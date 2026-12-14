@@ -22,6 +22,8 @@ export interface Rpcs {
   close_course: { args: { course_id: string }; result: void };
   upsert_session: { args: { id?: string; course_id: string; starts_at: string; topic: string; duration_min?: number }; result: string };
   set_session_status: { args: { id: string; status: "scheduled" | "cancelled" }; result: void };
+  set_course_schedule: { args: { course_id: string; days: number[]; time: string; duration_min: number; schedule_text: string }; result: number };
+  cancel_sessions: { args: { course_id: string; from: string; to: string | null; cancel: boolean; note?: string | null }; result: number };
   add_course_file: { args: { course_id: string; kind: "note" | "recording"; title: string; url?: string | null; storage_path?: string | null; size_bytes?: number | null }; result: string };
   remove_course_file: { args: { id: string }; result: void };
   post_announcement: { args: { course_id: string; title: string; body: string }; result: string };

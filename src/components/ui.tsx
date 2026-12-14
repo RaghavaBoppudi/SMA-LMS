@@ -48,7 +48,7 @@ export function FileRow({ name, meta, href }: { name: string; meta?: ReactNode; 
 }
 
 export function Row({ t, s, ic, ict = "", rt, href, onClick, button, chev, dim, av, className = "" }: {
-  t: ReactNode; s?: ReactNode; ic?: string; ict?: "" | "o" | "g"; rt?: ReactNode; href?: string; onClick?: () => void; button?: boolean; chev?: boolean; dim?: boolean; av?: string; className?: string;
+  t: ReactNode; s?: ReactNode; ic?: string; ict?: "" | "o" | "g" | "r"; rt?: ReactNode; href?: string; onClick?: () => void; button?: boolean; chev?: boolean; dim?: boolean; av?: string; className?: string;
 }) {
   const showChev = chev ?? !!(href || onClick || button);
   const inner = (

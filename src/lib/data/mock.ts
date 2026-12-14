@@ -7,6 +7,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { buildSeed } from "./seed";
 import { BLOCKED_EXT } from "../files/check";
+import { utcToZoned, zonedToUtc } from "../format";
 import { DbError, type Db, type Rpcs, type RpcName } from "./db";
 import type { Contact, EmailOutbox, Tables, TableName, Where, Profile } from "./types";
 
@@ -23,6 +24,24 @@ function fresh(): Store {
   for (const inv of s.staff_invites) (inv as unknown as { token_hash: string }).token_hash = sha256(s.inviteTokens[inv.id]);
   return { ...s, email_outbox: [] };
 }
+/** Mirrors private.sync_sessions: keep future scheduled classes in step with the course's weekly schedule. */
+function syncSessions(S: Store, courseId: string) {
+  const x = S.courses.find((c) => c.id === courseId);
+  if (!x || x.status === "closed") return;
+  const plan: string[] = [];
+  if (x.meet_time && x.meet_days.length) {
+    for (let t = Date.parse(x.starts_on + "T00:00:00Z"); t <= Date.parse(x.ends_on + "T00:00:00Z"); t += 86_400_000) {
+      const d = new Date(t), dow = d.getUTCDay() || 7;
+      if (x.meet_days.includes(dow)) plan.push(zonedToUtc(d.toISOString().slice(0, 10), x.meet_time.slice(0, 5), "Asia/Kolkata"));
+    }
+  }
+  const future = (iso: string) => Date.parse(iso) > Date.now();
+  S.sessions = S.sessions.filter((s) => !(s.course_id === courseId && s.from_schedule && future(s.starts_at) && !plan.includes(s.starts_at)));
+  for (const p of plan) if (future(p) && !S.sessions.some((s) => s.course_id === courseId && s.starts_at === p))
+    S.sessions.push({ id: randomUUID(), course_id: courseId, starts_at: p, topic: "Live class", duration_min: x.meet_duration_min, status: "scheduled", from_schedule: true, note: null, created_at: now(), updated_at: now() });
+  for (const s of S.sessions) if (s.course_id === courseId && s.from_schedule && future(s.starts_at) && s.duration_min !== x.meet_duration_min) Object.assign(s, { duration_min: x.meet_duration_min, updated_at: now() });
+}
+
 export function resetStore() {
   g.__smelearnMock = fresh();
 }
@@ -209,10 +228,11 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
       const x = c.courseOf(a.id);
       need(x && c.teaches(x.id));
       Object.assign(x!, { name: a.name.trim(), domain_id: a.domain_id, starts_on: a.starts_on, ends_on: a.ends_on, seats: a.seats, schedule_text: a.schedule_text, description: a.description, status: x!.status === "draft" || x!.status === "open" ? a.status : x!.status });
+      syncSessions(c.S, x!.id);
       return x!.id;
     }
     const id = randomUUID();
-    c.S.courses.push({ id, name: a.name.trim(), domain_id: a.domain_id, instructor_id: c.uid!, starts_on: a.starts_on, ends_on: a.ends_on, seats: a.seats, schedule_text: a.schedule_text, description: a.description, status: a.status, zoom_url: null, closed_at: null, files_expire_on: null, created_at: now() });
+    c.S.courses.push({ id, name: a.name.trim(), domain_id: a.domain_id, instructor_id: c.uid!, starts_on: a.starts_on, ends_on: a.ends_on, seats: a.seats, schedule_text: a.schedule_text, description: a.description, status: a.status, zoom_url: null, meet_days: [], meet_time: null, meet_duration_min: 90, closed_at: null, files_expire_on: null, created_at: now() });
     audit(c, "courses", "courses.create", `${nameOf(c, c.uid)} created ${a.name.trim()}`);
     return id;
   },
@@ -235,17 +255,43 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     if (a.id) {
       const s = c.S.sessions.find((x) => x.id === a.id && x.course_id === a.course_id);
       need(s);
-      Object.assign(s!, { starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? s!.duration_min });
+      Object.assign(s!, { from_schedule: s!.from_schedule && s!.starts_at === a.starts_at, starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? s!.duration_min, updated_at: now() });
       return s!.id;
     }
     const id = randomUUID();
-    c.S.sessions.push({ id, course_id: a.course_id, starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? 90, status: "scheduled" });
+    c.S.sessions.push({ id, course_id: a.course_id, starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? 90, status: "scheduled", from_schedule: false, note: null, created_at: now(), updated_at: now() });
     return id;
   },
   set_session_status(c, a) {
     const s = c.S.sessions.find((x) => x.id === a.id);
     need(s && c.teaches(s.course_id));
-    s!.status = a.status;
+    Object.assign(s!, { status: a.status, updated_at: now(), note: a.status === "scheduled" ? null : s!.note });
+  },
+  set_course_schedule(c, a) {
+    need(c.teaches(a.course_id));
+    const x = c.courseOf(a.course_id)!;
+    need(x.status !== "closed", "This course is closed.");
+    if (!a.days.length || a.days.some((d) => d < 1 || d > 7)) throw new DbError("Pick at least one day", "days");
+    if (!a.time) throw new DbError("Pick a start time", "time");
+    if (!(a.duration_min >= 15 && a.duration_min <= 300)) throw new DbError("Enter 15 to 300 minutes", "duration");
+    Object.assign(x, { meet_days: [...new Set(a.days)].sort(), meet_time: a.time, meet_duration_min: a.duration_min, schedule_text: a.schedule_text.trim().slice(0, 120) });
+    syncSessions(c.S, x.id);
+    return c.S.sessions.filter((s) => s.course_id === x.id && s.from_schedule && Date.parse(s.starts_at) > Date.now()).length;
+  },
+  cancel_sessions(c, a) {
+    need(c.teaches(a.course_id));
+    if (!a.from) throw new DbError("Pick a date", "from");
+    const to = a.to || a.from;
+    if (to < a.from) throw new DbError("The end date must be on or after the start date", "to");
+    const want = a.cancel ? "cancelled" : "scheduled";
+    let n = 0;
+    for (const s of c.S.sessions) {
+      const d = utcToZoned(s.starts_at, "Asia/Kolkata").ymd;
+      if (s.course_id !== a.course_id || d < a.from || d > to || s.status === want) continue;
+      Object.assign(s, { status: want, note: a.cancel ? (a.note?.trim().slice(0, 200) || null) : null, updated_at: now() });
+      n++;
+    }
+    return n;
   },
   add_course_file(c, a) {
     need(c.teaches(a.course_id));

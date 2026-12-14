@@ -64,6 +64,9 @@ export interface Course {
   status: CourseStatus;
   schedule_text: string;
   zoom_url: string | null;
+  meet_days: number[]; // 1 = Monday ... 7 = Sunday
+  meet_time: string | null; // "21:30" or "21:30:00", India time
+  meet_duration_min: number;
   closed_at: string | null;
   files_expire_on: string | null;
   created_at: string;
@@ -91,6 +94,10 @@ export interface Session {
   duration_min: number;
   topic: string;
   status: SessionStatus;
+  from_schedule: boolean;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface CourseFile {
@@ -215,7 +222,7 @@ export interface AppSettings {
   require_approval: boolean;
 }
 
-export type SeenSection = "assignments" | "files" | "announcements" | "grades";
+export type SeenSection = "assignments" | "files" | "announcements" | "grades" | "sessions";
 export interface SectionSeen {
   user_id: string;
   course_id: string;
