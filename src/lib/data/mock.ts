@@ -15,6 +15,7 @@ type Store = ReturnType<typeof buildSeed> & { email_outbox: EmailOutbox[] };
 const g = globalThis as unknown as { __smelearnMock?: Store };
 export function store(): Store {
   if (!g.__smelearnMock) g.__smelearnMock = fresh();
+  g.__smelearnMock.section_seen ??= []; // stores made before this table existed
   return g.__smelearnMock;
 }
 function fresh(): Store {
@@ -87,6 +88,7 @@ const POLICY: { [K in TableName]: (c: Ctx, row: Tables[K]) => boolean } = {
   grading_holds: (c, x) => { const s = c.subOf(x.submission_id); if (!s) return false; const a = c.assignmentOf(s.assignment_id)!; return c.teaches(a.course_id) || c.gradesAssignment(a.id); },
   audit_log: (c) => c.isAdmin,
   app_settings: (c) => c.active,
+  section_seen: (c, x) => c.active && x.user_id === c.uid,
 };
 
 function matches<R>(row: R, where?: Where<R>) {
@@ -262,8 +264,6 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     need(a.title.trim() && a.body.trim(), "Add a title and a message");
     const id = randomUUID();
     c.S.announcements.unshift({ id, course_id: a.course_id, title: a.title.trim(), body: a.body.trim(), author_id: c.uid!, created_at: now(), emailed_at: null });
-    for (const e of c.S.enrollments.filter((x) => x.course_id === a.course_id && x.status === "approved"))
-      queueEmail(c, { user: e.student_id }, "announcement", { title: a.title }, `announcement:${id}:${e.student_id}`);
     return id;
   },
   delete_announcement(c, a) {
@@ -502,6 +502,13 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     audit(c, "roles", "users.delete", self ? `${p!.full_name} deleted their account` : `${nameOf(c, c.uid)} deleted ${p!.full_name}’s account`, p!.role[0].toUpperCase() + p!.role.slice(1));
     return { paths, name: p!.full_name };
   },
+  mark_seen(c, a) {
+    need(c.canSeeCourseContent(a.course_id));
+    for (const section of a.sections) {
+      const row = c.S.section_seen.find((x) => x.user_id === c.uid && x.course_id === a.course_id && x.section === section);
+      if (row) row.seen_at = now(); else c.S.section_seen.push({ user_id: c.uid!, course_id: a.course_id, section, seen_at: now() });
+    }
+  },
   update_settings(c, a) {
     need(c.isAdmin);
     const s = c.S.app_settings[0];
@@ -560,6 +567,7 @@ export function mockDeleteUser(id: string) {
   for (const a of S.announcements) if (a.author_id === id) a.author_id = null;
   for (const l of S.audit_log) if (l.actor_id === id) l.actor_id = null;
   S.contacts = S.contacts.filter((c) => c.user_id !== id);
+  S.section_seen = S.section_seen.filter((x) => x.user_id !== id);
   S.profiles = S.profiles.filter((p) => p.id !== id);
 }
 

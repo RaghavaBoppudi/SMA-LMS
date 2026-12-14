@@ -170,6 +170,17 @@ const [cc] = await as(stu, "select status, files_expire_on from public.courses w
 ok(cc.status === "closed" && cc.files_expire_on, "closing sets the file expiry date");
 await fails(rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "a.py", size: 5, type: "x" }] }), /closed/, "closed course refuses uploads");
 
+console.log("Announcements and new-item counts");
+const before = (await db.query("select count(*)::int n from public.email_outbox")).rows[0].n;
+await rpc(inst, "post_announcement", { course_id: course, title: "Room change", body: "We meet in room 4 today." });
+ok((await db.query("select count(*)::int n from public.email_outbox")).rows[0].n === before, "announcements are not emailed");
+ok((await as(stu, "select title from public.announcements where course_id = $1 and title = 'Room change'", [course])).length === 1, "students see the announcement in the portal");
+await rpc(stu, "mark_seen", { course_id: course, sections: ["announcements", "grades"] });
+ok((await as(stu, "select section from public.section_seen")).length === 2, "a student records which sections they've seen");
+ok((await as(inst, "select * from public.section_seen")).length === 0, "nobody else can read another person's seen times");
+const outsider = await signUp("outsider@gmail.com", "Out Sider");
+await fails(rpc(outsider, "mark_seen", { course_id: course, sections: ["grades"] }), /permission/, "can't mark a course you're not in");
+
 console.log("Email outbox");
 const batch = await rpcRows("service", "outbox_claim", { limit: 100 });
 ok(batch.length > 0 && batch.every((m) => m.to_email), "outbox hands the sender an address for each email");

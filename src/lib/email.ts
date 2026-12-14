@@ -23,7 +23,6 @@ type D = Record<string, unknown>;
 const TEMPLATES: Record<string, (d: D, name: string) => Msg> = {
   "enrollment-approved": (d, n) => ({ subject: `You’re in: ${d.course}`, html: layout(`You’re in ${d.course}`, `Hi ${esc(n)}, your seat is confirmed. Sessions, assignments and files are on the course page.`, { href: `${SITE()}/courses/${d.course_id}`, label: "Open the course" }) }),
   "enrollment-rejected": (d, n) => ({ subject: `About your request for ${d.course}`, html: layout(`About ${d.course}`, `Hi ${esc(n)}, this batch couldn’t take you this time. Have a look at other open courses.`, { href: `${SITE()}/courses`, label: "Browse courses" }) }),
-  announcement: (d) => ({ subject: String(d.title), html: layout(String(d.title), "Your instructor posted an announcement.", { href: `${SITE()}/courses/${d.course_id}/announcements`, label: "Read it" }) }),
   "assignment-published": (d) => ({ subject: `New assignment: ${d.title}`, html: layout(String(d.title), "A new assignment is up.", { href: `${SITE()}/assignments/${d.assignment_id}`, label: "Open the assignment" }) }),
   "grade-released": (d) => ({ subject: `Your grade for ${d.assignment} is ready`, html: layout("Your grade is ready", `Your grade and feedback for <b>${esc(d.assignment)}</b> are on the portal.`, { href: `${SITE()}/assignments/${d.assignment_id}`, label: "See your grade" }) }),
   "instructor-message": (d) => ({ subject: `Message from ${d.from} · ${d.course}`, html: layout(`From ${d.from}`, `<p style="white-space:pre-wrap;margin:0">${esc(d.body)}</p>`) }),

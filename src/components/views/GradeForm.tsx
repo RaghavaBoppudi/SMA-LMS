@@ -8,12 +8,13 @@ import { saveGrade } from "@/lib/actions";
 import { useAct } from "@/components/client";
 import { I } from "@/components/ui";
 
-export function PreviewTabs({ tabs }: { tabs: { name: string; node: ReactNode }[] }) {
+export function PreviewTabs({ tabs }: { tabs: { name: string; href: string; node: ReactNode }[] }) {
   const [i, setI] = useState(0);
   return (
     <div className="prev">
-      <div className="ph">
+      <div className="ph" style={{ alignItems: "center" }}>
         {tabs.map((t, j) => <button key={j} type="button" className="chip" aria-pressed={i === j} onClick={() => setI(j)}>{t.name}</button>)}
+        {tabs[i] && <a className="btn s sm" href={tabs[i].href} download style={{ marginLeft: "auto", flexShrink: 0 }}><i className="f7-icons" aria-hidden="true">arrow_down_circle</i> Download</a>}
       </div>
       {tabs[i]?.node}
     </div>

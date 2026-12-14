@@ -52,7 +52,7 @@ export function buildSeed(now = new Date()): Seed {
     profiles: [], contacts: [], staff_invites: [], domains: [], courses: [], course_graders: [],
     enrollments: [], sessions: [], course_files: [], announcements: [], assignments: [],
     rubric_criteria: [], assignment_graders: [], submissions: [], submission_files: [], grades: [],
-    grading_holds: [], audit_log: [], app_settings: [], inviteTokens: {}, blobs: {},
+    grading_holds: [], audit_log: [], app_settings: [], section_seen: [], inviteTokens: {}, blobs: {},
   };
 
   // ---- people ----

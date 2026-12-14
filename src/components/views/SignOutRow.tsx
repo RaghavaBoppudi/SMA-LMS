@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { deleteAccount, signOut } from "@/lib/actions";
-import { Confirm, useAct } from "@/components/client";
+import { DeleteWarning, useAct } from "@/components/client";
 import { I } from "@/components/ui";
 
 export function SignOutRow() {
@@ -26,8 +26,9 @@ export function DeleteAccountRow({ student }: { student: boolean }) {
         </span>
       </button>
       {ask && (
-        <Confirm title="Delete your account?" ok="Delete account" onClose={() => setAsk(false)}
-          msg={student ? "Your enrollments, submissions, uploaded files and grades are deleted for good. Download anything you want to keep first. This can’t be undone." : "Your sign-in is deleted and you’re taken off every course. Grades you gave stay, without your name. This can’t be undone."}
+        <DeleteWarning title="Delete your account?" onClose={() => setAsk(false)}
+          items={student ? ["Your sign-in and profile", "Your course enrollments", "Every assignment you submitted, and the uploaded files", "Your grades and feedback"] : ["Your sign-in and profile", "Your place on every course you grade"]}
+          keeps={student ? "Download anything you want to keep before you continue." : "Grades you gave stay with the students, without your name."}
           onOk={() => { setAsk(false); act(() => deleteAccount(), { go: true }); }} />
       )}
     </>

@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     student: [
       { href: "/", icon: "house", label: "Home" },
       { href: "/courses", icon: "book", label: "Courses", match: ["/assignments"] },
-      { href: "/grades", icon: "checkmark_seal", label: "Grades" },
+      { href: "/grades", icon: "checkmark_seal", label: "Grades", count: sb.newGrades },
     ],
     grader: [{ href: "/grade", icon: "book", label: "Courses", count: sb.queue }],
     instructor: [
@@ -31,7 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ],
   }[v.role];
   const courseBase = v.role === "grader" ? "/grade/" : "/courses/";
-  const courses: NavItem[] = sb.courses.map((c) => ({ href: courseBase + c.id, icon: "book", label: c.name, dot: tagColor(c.name) }));
+  const courses: NavItem[] = sb.courses.map((c) => ({ href: courseBase + c.id, icon: "book", label: c.name, dot: tagColor(c.name), count: c.count }));
   const settings: NavItem = { href: "/settings", icon: "gear_alt", label: "Settings" };
 
   return (

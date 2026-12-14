@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getSettings, getViewer, studentAssignment } from "@/lib/queries";
 import { TopBar } from "@/components/client";
-import { BtnLink, Empty, Hd, I, List, Row } from "@/components/ui";
+import { BtnLink, Empty, Hd, I, List, Row, FileRow } from "@/components/ui";
 import { UploadBox } from "@/components/views/UploadBox";
 import { fmtDue, fmtSize, fmtWhen } from "@/lib/format";
 
@@ -26,7 +26,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
     <>
       <h2>Your files</h2>
       <List>
-        {files.map((f) => <Row key={f.id} t={f.file_name} s={fmtSize(f.size_bytes)} ic="doc" href={`/files/sub/${f.id}`} />)}
+        {files.map((f) => <FileRow key={f.id} name={f.file_name} meta={fmtSize(f.size_bytes)} href={`/files/sub/${f.id}`} />)}
       </List>
       {d.history > 0 && <p className="note">Earlier versions are kept in this submission’s history.</p>}
     </>

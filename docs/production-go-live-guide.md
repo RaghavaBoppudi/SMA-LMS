@@ -178,13 +178,13 @@ All database setup is in one file, `supabase/setup-new-project.sql`, generated f
 
 | Run order | File | When | What it does |
 |---|---|---|---|
-| 1 | `supabase/setup-new-project.sql` | Now, on the empty project | Migrations 0001 to 0004 (tables, row-level security, helper and guarded functions, sign-up trigger, storage buckets and policies, account-deletion rules), then the four course domains |
+| 1 | `supabase/setup-new-project.sql` | Now, on the empty project | Migrations 0001 to 0005 (tables, row-level security, helper and guarded functions, sign-up trigger, storage buckets and policies, account-deletion rules, the "new" counts on course sections), then the four course domains |
 | 2 | `supabase/set-first-admin.sql` | Step 9, after the first administrator signs in once | Makes `<smatech-admin-email>` an administrator and shows the result |
 
 1. Open **SQL Editor** in `smelearn-prod` and click **New query**.
 2. Open `supabase/setup-new-project.sql` from the repository, copy all of it, paste it and click **Run**. Wait for "Success. No rows returned".
 3. Open **Storage** and confirm three private buckets exist: `submissions`, `course-files` and `exports`.
-4. Open **Table Editor** and confirm the 19 public tables exist, starting with `profiles`, `courses` and `enrollments`, and that `domains` has four rows.
+4. Open **Table Editor** and confirm the 20 public tables exist, starting with `profiles`, `courses` and `enrollments`, and that `domains` has four rows.
 5. Do the same on `smelearn-staging`, if it exists.
 
 Do not run `apply-to-existing-project.sql` on a new project. It is only for the development project that held the earlier LMS schema. Future schema changes arrive as new numbered files in `supabase/migrations` and are run in order on staging, then production.
@@ -272,7 +272,7 @@ All Google settings belong to SMATech. Credentials created during development un
 
 ### 9.1 Account and domain
 
-1. Go to resend.com and sign up with `<smatech-admin-email>`. Choose a plan that covers expected volume (a course-wide announcement to 40 students is 40 emails); check the current limits on Resend's pricing page.
+1. Go to resend.com and sign up with `<smatech-admin-email>`. Choose a plan that covers expected volume (a grade release for a 40-student course is 40 emails; announcements are not emailed); check the current limits on Resend's pricing page.
 2. **Domains → Add domain:** enter `<domain>` (or a sending subdomain such as `mail.<domain>`, if preferred). Choose the region closest to the Supabase region.
 3. Resend shows the DNS records (SPF as TXT, an MX record for bounces, and DKIM as TXT). Add each one at the DNS provider exactly as shown (section 4.3).
 4. Add a DMARC record if `<domain>` has none: TXT `_dmarc` with `v=DMARC1; p=none; rua=mailto:<smatech-admin-email>`.
@@ -477,7 +477,7 @@ gantt
 | Phase | Actions | Done when |
 |---|---|---|
 | A. Prepare | Steps 1 and 2. Collect approvals for purchases. Merge `smelearn-v1` into `main`. | SMATech owns the domain and the code is on `main` |
-| B. Provision | Steps 3 and 4. Create `smelearn-prod` (and optionally `smelearn-staging`), apply migrations 0001 to 0004, seed domains; create the Vercel team and import the repository. | Tables and buckets exist; Vercel project exists |
+| B. Provision | Steps 3 and 4. Create `smelearn-prod` (and optionally `smelearn-staging`), apply migrations 0001 to 0005, seed domains; create the Vercel team and import the repository. | Tables and buckets exist; Vercel project exists |
 | C. Connect | Steps 5, 6 and 7. Google OAuth client and consent screen; Supabase Google provider and URLs; Resend domain and key. | Resend domain verified; Google provider saved |
 | D. Deploy | Step 8. Set environment variables, deploy, attach `<app-host>`, test the cron job. | `https://<app-host>` shows the sign-in page over HTTPS |
 | E. Verify | Step 9. First administrator, `npm run test:live` against production, manual role walkthrough. | All checks pass; emails arrive in the inbox |

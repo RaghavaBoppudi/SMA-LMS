@@ -36,7 +36,7 @@ export function AnnounceForm({ courseId }: { courseId: string }) {
         if (r.ok) f.reset(); else showErr(f, r);
       }}>
       <label className="fl"><span>Title</span><input className="inp" name="title" placeholder="What’s it about?" /><div className="err" data-err="title" /></label>
-      <label className="fl"><span>Message</span><textarea className="inp" name="body" placeholder="Students also get this by email." /><div className="err" data-err="body" /></label>
+      <label className="fl"><span>Message</span><textarea className="inp" name="body" placeholder="Students see this on the course’s Announcements tab." /><div className="err" data-err="body" /></label>
       <div className="actions right"><button className="btn p" type="submit" disabled={pending}>{pending ? <span className="spin" /> : "Post"}</button></div>
     </form>
   );

@@ -215,6 +215,14 @@ export interface AppSettings {
   require_approval: boolean;
 }
 
+export type SeenSection = "assignments" | "files" | "announcements" | "grades";
+export interface SectionSeen {
+  user_id: string;
+  course_id: string;
+  section: SeenSection;
+  seen_at: string;
+}
+
 export interface Tables {
   profiles: Profile;
   staff_invites: StaffInvite;
@@ -234,6 +242,7 @@ export interface Tables {
   grading_holds: GradingHold;
   audit_log: AuditLog;
   app_settings: AppSettings;
+  section_seen: SectionSeen;
 }
 export type TableName = keyof Tables;
 

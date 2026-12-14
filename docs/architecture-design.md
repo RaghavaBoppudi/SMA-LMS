@@ -15,8 +15,12 @@
 
 | Area | Change |
 |---|---|
-| Data model | Twenty tables instead of eighteen. Added `course_graders` (a course's grader roster) and `app_settings` (organization-wide settings). |
-| Account deletion | Added. Administrators can delete any account from People; every user can delete their own account from Settings. |
+| Data model | Twenty-one tables instead of eighteen. Added `course_graders` (a course's grader roster), `app_settings` (organization-wide settings) and `section_seen` (for "new" counts). |
+| Announcements | Shown only inside the portal; they are not emailed. |
+| Notifications | Red counts on course sections and in the sidebar show what is new or waiting (section 10). |
+| Course content | The course "Files" tab is named "Course content". |
+| Downloads | Students, graders and instructors can download each submitted file. |
+| Account deletion | Added. Administrators can delete any account from People; every user can delete their own account from Settings. A warning lists what is deleted and requires typing DELETE. |
 | Staff invites | Only administrators invite. Instructors add graders who already have an account; they cannot invite new people. The invite email is sent directly rather than through the outbox, because the raw token is never stored. |
 | Uploads | Executable files are refused on every assignment, including assignments that accept any file type. |
 | Settings | Retention period, maximum upload size and grade approval are stored in `app_settings` and edited by administrators. |
@@ -93,7 +97,7 @@ There is no separate API server. Next.js Server Components perform reads and Ser
 | Authentication | Supabase Auth with Google OAuth | Issues the session cookie; the first sign-in creates a student profile | Decide roles (the database does) |
 | Database | Supabase Postgres | Tables, row-level security, helper functions, guarded functions for every write, audit records | Send email or touch files |
 | File storage | Supabase Storage, three private buckets | Submissions, course notes and generated exports, served on signed links | Hold recordings |
-| Email | Resend, through the `email_outbox` table | Invitations, enrollment decisions, released grades, announcements, instructor messages, file-expiry notices | Send anything not queued, except invitations |
+| Email | Resend, through the `email_outbox` table | Invitations, enrollment decisions, released grades, published assignments, instructor messages, file-expiry notices | Send anything not queued, except invitations |
 | Scheduled job | Vercel Cron calling `/api/cron/daily` | Sends waiting emails, sends expiry reminders, deletes expired files, clears abandoned uploads | Run without the `CRON_SECRET` header |
 
 ## 6. Code layout
@@ -119,7 +123,7 @@ The administrative client, which bypasses row-level security, is used only by th
 
 ## 7. Data model
 
-Twenty tables. The main chain is domain, course, assignment, then one submission per student, which has files and at most one grade. Two design choices carry most of the privacy: contact details live outside the public schema, and grades live apart from submissions.
+Twenty-one tables. The main chain is domain, course, assignment, then one submission per student, which has files and at most one grade. Two design choices carry most of the privacy: contact details live outside the public schema, and grades live apart from submissions.
 
 ```mermaid
 erDiagram
@@ -171,6 +175,7 @@ erDiagram
 | `email_outbox` | Emails waiting to send | `to_user_id`, `template`, `data`, `dedupe_key` (unique), `status`, `attempts` |
 | `audit_log` | Changes to roles, enrollments, grades, courses and accounts | `actor_id`, `action`, `kind`, `summary`, `at` |
 | `app_settings` | **New.** Organization-wide settings, a single row | `retention_days`, `max_upload_mb`, `require_approval` |
+| `section_seen` | **New.** When each person last opened a course section, for "new" counts | `user_id`, `course_id`, `section`, `seen_at` |
 
 **Why `course_graders` was added.** Version 1.0 attached graders only to individual assignments, so a grader had no place on a course until an assignment existed. The roster lets an instructor attach graders when setting up the course and then choose among them for each assignment. Only accounts that already hold the grader role can be added.
 
@@ -376,7 +381,7 @@ flowchart LR
 
 ### Account deletion
 
-1. An administrator chooses **Delete account** on a person in People, or a user chooses **Delete account** in Settings. Both require confirmation.
+1. An administrator chooses **Delete account** on a person in People, or a user chooses **Delete account** in Settings. A warning lists exactly what will be deleted, states that it cannot be undone, and enables the Delete button only after the person types DELETE.
 2. `begin_delete_user` checks the request, records it in the audit log, removes any pending invitation for that email, and returns the list of the person's stored files.
 3. The server removes those files from Storage and then deletes the sign-in account. Deleting the account deletes the profile, and the database removes or anonymizes related records:
 
@@ -409,6 +414,26 @@ flowchart TD
 
 The last active administrator cannot be deleted. An instructor who still teaches a course cannot be deleted until the course is removed or handed over; deactivation is available instead.
 
+### Notifications: red counts
+
+A red dot with a number appears on course section tabs and on the course's entry in the sidebar when something needs the person's attention.
+
+| Role | Section | Counts | Clears when |
+|---|---|---|---|
+| Student | Assignments | Published assignments not yet submitted, posted since the student last opened Assignments | The student opens the tab, or submits |
+| Student | Course content | Notes and recording links added since the last visit | The student opens the tab |
+| Student | Announcements | Announcements posted since the last visit | The student opens the tab |
+| Student | Grades | Grades released since the last visit (also shown on the sidebar's Grades item) | The student opens the tab or the Grades page |
+| Instructor (and administrator in a course) | People | Join requests waiting for a decision | Each request is approved or rejected |
+| Instructor (and administrator in a course) | Grades | Draft grades waiting for approval | The grades are approved |
+| Grader | Course in the sidebar | Submissions waiting to be graded | Each one is graded |
+
+Opening a section calls `mark_seen`, which records the time in `section_seen`; counts compare item dates against that time.
+
+### Downloads
+
+Submitted files can be downloaded by the student who sent them, by the assignment's graders and by the course's instructor: the student from the assignment page, staff from the grading page next to the preview. Every download goes through `/files/sub/[id]`, which checks access through row-level security and redirects to a signed link that expires after 60 seconds.
+
 ### Closing a course
 
 The instructor closes the course, which sets `closed_at` and `files_expire_on`. Students can still read their grades and download their files until the files expire.
@@ -427,7 +452,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 **Configuration.** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM` and `CRON_SECRET`, set per environment. Locally they are kept in `.env.local`, which is excluded from version control. The Google OAuth client belongs to SMATech's Google Cloud project and is entered in Supabase; its consent screen must be set to "In production" before launch.
 
-**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0004 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
+**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0005 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
 
 ## 12. Security
 
@@ -467,7 +492,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 | Test | Scope | Result (14 December 2026) |
 |---|---|---|
-| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion | 70 checks passed |
+| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, outbox permissions, account deletion | 75 checks passed |
 | Upgrade test | The combined script applied over the previous LMS schema; existing users kept, administrator restored, demonstration accounts removed | Passed |
 | Live smoke test (`npm run test:live`) | Run against the SMATech Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion; cleans up after itself | 27 checks passed |
 | Interface walkthrough | Student, grader, instructor and administrator journeys in the browser | Passed |

@@ -398,6 +398,16 @@ export async function deleteAccount(userId?: string): Promise<Result> {
   return r;
 }
 
+/** The viewer opened these course sections: clear their "new" counts. */
+export async function markSeen(courseId: string, sections: ("assignments" | "files" | "announcements" | "grades")[]) {
+  try {
+    await (await getDb()).rpc("mark_seen", { course_id: courseId, sections });
+    revalidatePath("/", "layout");
+  } catch (e) {
+    if (!(e instanceof DbError)) console.error("markSeen", e);
+  }
+}
+
 export async function updateSettings(s: { retention_days?: number; max_upload_mb?: number; require_approval?: boolean }) {
   return run(async () => {
     await (await getDb()).rpc("update_settings", s);

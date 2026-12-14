@@ -13,7 +13,10 @@
 
 ### Changes from version 1.0
 
-- Twenty tables instead of eighteen: `course_graders` and `app_settings` were added (section 5).
+- Twenty-one tables instead of eighteen: `course_graders`, `app_settings` and `section_seen` were added (section 5).
+- Announcements are shown only in the portal and are no longer emailed (section 10).
+- Red counts on course sections show what is new or waiting (section 7).
+- The course "Files" tab is named "Course content"; submitted files have download buttons for students and staff (section 7).
 - Account deletion was added for administrators and for every user (section 8).
 - Only administrators invite staff; instructors add existing graders to their courses (section 8).
 - Executable files are refused on every assignment (section 9).
@@ -72,7 +75,7 @@ The administrative client is the one place where a bug could leak data, which is
 
 ## 5. Data model
 
-Twenty tables in migrations 0001 to 0004, named in the prototype's terms (course, instructor, grader, domain).
+Twenty-one tables in migrations 0001 to 0005, named in the prototype's terms (course, instructor, grader, domain).
 
 ### People and access
 
@@ -82,6 +85,7 @@ Twenty tables in migrations 0001 to 0004, named in the prototype's terms (course
 | `private.contacts` | `user_id`, `email`, `phone` | In a schema the public API cannot reach. Readable by the owner through `my_contact()`, by administrators for staff through `admin_staff_contacts()`, and by server jobs. |
 | `staff_invites` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `used_at`, `revoked_at` | One live invitation per email. Only a hash of the token is stored. |
 | `audit_log` | `actor_id`, `action`, `kind`, `summary`, `detail`, `at` | Written by the guarded functions for role, status, enrollment, grade, course, settings and deletion changes. |
+| `section_seen` | `user_id`, `course_id`, `section`, `seen_at` | **New** (migration 0005). When each person last opened a course section; drives the student "new" counts. Readable only by its owner. |
 | `app_settings` | `retention_days`, `max_upload_mb`, `require_approval` | **New.** One row. Read by `close_course` and `begin_submission`; edited by administrators through `update_settings`. `require_approval` is reserved for Phase 2. |
 
 ### Courses
@@ -115,7 +119,7 @@ Twenty tables in migrations 0001 to 0004, named in the prototype's terms (course
 |---|---|
 | `profiles`, `private.contacts` | Deleted with the sign-in account |
 | `enrollments.student_id`, `submissions.student_id` (and through them files and grades) | Deleted |
-| `course_graders`, `assignment_graders`, `grading_holds` | Deleted |
+| `course_graders`, `assignment_graders`, `grading_holds`, `section_seen` | Deleted |
 | `grades.graded_by`, `grades.approved_by`, `enrollments.decided_by`, `announcements.author_id`, `course_files.uploaded_by`, `staff_invites.invited_by`, `audit_log.actor_id` | Set to empty; the record is kept |
 | `courses.instructor_id` | Blocks deletion; the course must be removed or reassigned first |
 
@@ -163,7 +167,8 @@ Every table has row-level security enabled. Each rule is written once as a helpe
 | Create or edit a course | `upsert_course` | Instructor (own), administrator | Instructor forced to the caller on creation |
 | Close a course | `close_course` | Course instructor only | Administrators refused; sets file expiry |
 | Sessions, notes, recordings, Zoom link | `upsert_session`, `set_session_status`, `add_course_file`, `remove_course_file`, `set_zoom_url` | Course instructor | Course not closed |
-| Announcements and messages | `post_announcement`, `delete_announcement`, `message_student` | Course instructor | Queues emails; no reply-to |
+| Announcements and messages | `post_announcement`, `delete_announcement`, `message_student` | Course instructor | Announcements are not emailed; messages are emailed with no reply-to |
+| Clear "new" counts | `mark_seen` | Anyone who can see the course content | Records only the caller's own time |
 | Course grader roster | `add_course_grader`, `remove_course_grader` | Course instructor | Email must belong to an existing grader account |
 | Create or edit an assignment | `upsert_assignment`, `set_assignment_graders` | Course instructor | Graders hold the grader role |
 | Start or finish an upload | `begin_submission`, `finish_submission` | Student | Approved in the course; due date or late rule; allowed types; size limit; no executables; checks passed |
@@ -187,7 +192,7 @@ Each prototype view became one Next.js page, and each button handler became one 
 | Onboarding | `/onboarding` | `completeOnboarding` |
 | Dashboard (all roles) | `/` | None |
 | Courses | `/courses` | `requestEnrollment`, `withdrawRequest`, `createCourse` |
-| Course tabs: home, assignments, sessions, files, announcements, grades, people | `/courses/[id]/[tab]` | `decideEnrollment`, `removeStudent`, `saveSession`, `setSessionStatus`, `setZoomUrl`, `beginCourseFile`, `finishCourseFile`, `addRecordingLink`, `removeCourseFile`, `postAnnouncement`, `deleteAnnouncement`, `messageStudent`, `addCourseGrader`, `removeCourseGrader`, `closeCourse`, `saveAssignment`, `approveGrades` |
+| Course tabs: Home, Assignments, Sessions, Course content, Announcements, Grades, People | `/courses/[id]/[tab]` | `decideEnrollment`, `removeStudent`, `saveSession`, `setSessionStatus`, `setZoomUrl`, `beginCourseFile`, `finishCourseFile`, `addRecordingLink`, `removeCourseFile`, `postAnnouncement`, `deleteAnnouncement`, `messageStudent`, `addCourseGrader`, `removeCourseGrader`, `closeCourse`, `saveAssignment`, `approveGrades`, `markSeen` |
 | Assignment (student) | `/assignments/[id]` | `beginUpload`, `finishUpload` |
 | Submissions (instructor) | `/assignments/[id]/submissions` | `approveGrades`, `releaseHold`, `setAssignmentGraders` |
 | Grades (student) | `/grades` | None |
@@ -197,6 +202,10 @@ Each prototype view became one Next.js page, and each button handler became one 
 | Reports | `/admin/reports` | Excel export at `/api/export` (no student emails) |
 | Activity log | `/admin/audit` | None |
 | Settings (all roles) | `/settings` | `updatePrefs`, `updateTimeZone`, `updateSettings` (administrators), `signOut`, `deleteAccount` |
+
+Red counts: students see new assignments not yet submitted, new course content, new announcements and newly released grades since they last opened each tab; instructors see join requests on People and draft grades to approve on Grades; graders see submissions to grade beside each course in the sidebar. Opening a tab calls `markSeen`.
+
+Downloads: the student's assignment page lists each submitted file with a Download button; the grading page (used by graders and instructors) has a Download button beside the file preview.
 
 Supporting routes: `/auth/callback` (sign-in and invitation acceptance), `/auth/signout`, `/files/course/[id]` and `/files/sub/[id]` (signed download links after a row-level security check), and `/api/cron/daily`.
 
@@ -226,8 +235,9 @@ Instructors cannot invite. They add graders who already have an account to their
 
 ### Account deletion
 
-1. **Administrator:** People → choose a person → Delete account → confirm.
-2. **Any user:** Settings → Delete account → confirm.
+1. **Administrator:** People → choose a person → Delete account.
+2. **Any user:** Settings → Delete account.
+   Both open a warning that lists what will be deleted, says it cannot be undone, and enables Delete only after DELETE is typed.
 3. The `deleteAccount` action calls `begin_delete_user`, which verifies permission, protects the last administrator and active instructors, deletes pending invitations for that email, writes the audit record and returns the person's stored submission files.
 4. The action removes those files from Storage in batches, then deletes the sign-in account with the administrative client. The foreign-key rules in section 5 remove or anonymize the related rows.
 5. A user deleting their own account is signed out and returned to `/login`.
@@ -280,7 +290,6 @@ Emails are written to `email_outbox` inside the same database change that caused
 | Enrollment approved or rejected | Instructor decides | Outbox |
 | Grade released | Instructor approves (one email per student) | Outbox |
 | Assignment published | Instructor publishes | Outbox |
-| Announcement | Instructor posts | Outbox |
 | Message from instructor | Instructor sends | Outbox, no reply-to |
 | Files expiring | 30 and 7 days before deletion | Outbox, from the daily job |
 
@@ -321,7 +330,7 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 ### Applying the database
 
 - **The project that held the earlier LMS schema:** run `supabase/apply-to-existing-project.sql` once in the SQL Editor. It runs in one transaction, removes the earlier tables, creates the SMELearn schema, keeps existing sign-ins, restores the administrator and removes demonstration accounts.
-- **A new project (production):** run `supabase/setup-new-project.sql` once. It contains migrations 0001 to 0004 and the domain seed in one transaction. After the first administrator signs in, run `supabase/set-first-admin.sql` with their email.
+- **A new project (production):** run `supabase/setup-new-project.sql` once. It contains migrations 0001 to 0005 and the domain seed in one transaction. After the first administrator signs in, run `supabase/set-first-admin.sql` with their email.
 - Both one-paste scripts are generated from the numbered migrations by `node supabase/tests/build-apply.mjs`; they are not edited by hand.
 
 ### How a change reaches production
@@ -348,7 +357,7 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 
 | Suite | Command | Coverage | Result (14 December 2026) |
 |---|---|---|---|
-| Database flow test | `npm run test:db` | Applies all migrations to an in-process Postgres and exercises every rule as each role: invitations, privacy, enrollment and seats, uploads and storage paths, executables, holds, grading and approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion. Also tests the upgrade script against the earlier schema. | 70 checks passed; upgrade passed |
+| Database flow test | `npm run test:db` | Applies all migrations to an in-process Postgres and exercises every rule as each role: invitations, privacy, enrollment and seats, uploads and storage paths, executables, holds, grading and approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion. Also tests the upgrade script against the earlier schema. | 75 checks passed; upgrade passed |
 | Live smoke test | `npm run test:live` | Runs against the configured Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion. Removes everything it creates. | 27 checks passed |
 | Upload test files | `test-files/README.md` | Six valid and eight invalid files for manual testing through the interface | Each file behaves as documented |
 
@@ -360,7 +369,9 @@ The database flow test is the most valuable suite in the project, because a data
 
 | Area | Status |
 |---|---|
-| Schema, row-level security, guarded functions, storage buckets and policies | Done (migrations 0001 to 0004) |
+| Schema, row-level security, guarded functions, storage buckets and policies | Done (migrations 0001 to 0005) |
+| Red "new" counts on course sections and the sidebar | Done |
+| Download buttons for submitted files (student, grader, instructor) | Done |
 | Google sign-in, onboarding, deactivation | Done |
 | Staff invitations by administrators; course grader roster | Done |
 | Courses, enrollment with seat checks, sessions, notes and recording links | Done |
@@ -368,7 +379,7 @@ The database flow test is the most valuable suite in the project, because a data
 | Upload pipeline with type, zip and executable checks; resubmission | Done |
 | Grading with holds and previews (notebooks, code, text, PDF, images, zip listings); approval and release | Done |
 | Account deletion (administrator and self-service) | Done |
-| Announcements, instructor messages, gradebook | Done (planned for Phase 2) |
+| Announcements (in the portal only), instructor messages, gradebook | Done (planned for Phase 2) |
 | Administrator overview, reports with Excel export, activity log, organization settings | Done (planned for Phase 2) |
 | Email outbox and templates through Resend; daily job for reminders, retention and abandoned uploads | Done; requires a Resend key and verified domain |
 | Students' "email me when a grade is ready" preference | Done (grade emails are skipped for students who turn it off) |

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getViewer, studentGrades } from "@/lib/queries";
 import { Empty, Hd, List, Row } from "@/components/ui";
+import { MarkSeen } from "@/components/client";
 
 export default async function GradesPage() {
   const v = (await getViewer())!;
@@ -14,6 +15,7 @@ export default async function GradesPage() {
         return (
           <section key={c.id}>
             <h2>{c.name}</h2>
+            <MarkSeen courseId={c.id} sections={["grades"]} />
             {released.length || pending.length ? (
               <List>
                 {released.map(({ assignment: a, grade: g }) => (

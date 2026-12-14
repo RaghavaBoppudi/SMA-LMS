@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { Result } from "@/lib/actions";
+import { markSeen, type Result } from "@/lib/actions";
 import { I } from "./ui";
 
 // ---------------- toasts ----------------
@@ -115,6 +115,36 @@ export function Confirm({ title, msg, ok, red = true, onOk, onClose }: { title: 
         <div className="ab">
           <button type="button" onClick={onClose} autoFocus>Cancel</button>
           <button type="button" className={red ? "red" : ""} onClick={onOk}>{ok}</button>
+        </div>
+      </div>
+    </Layer>
+  );
+}
+
+/** Warning before deleting an account: what goes, that it can't be undone, and typing DELETE to confirm. */
+export function DeleteWarning({ title, items, keeps, onOk, onClose }: { title: string; items: string[]; keeps?: string; onOk: () => void; onClose: () => void }) {
+  const [typed, setTyped] = useState("");
+  const ready = typed.trim().toUpperCase() === "DELETE";
+  return (
+    <Layer onClose={onClose}>
+      <div className="sheet alert" role="alertdialog" aria-modal="true" aria-label={title}>
+        <div className="sb" style={{ textAlign: "left" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#e5484d", fontWeight: 600, marginBottom: 6 }}>
+            <I n="exclamationmark_triangle_fill" /> Warning
+          </div>
+          <h3 style={{ textAlign: "left" }}>{title}</h3>
+          <p style={{ margin: "6px 0 4px" }}>This permanently deletes:</p>
+          <ul style={{ margin: "0 0 8px", paddingLeft: 18 }}>{items.map((x) => <li key={x}>{x}</li>)}</ul>
+          {keeps && <p style={{ margin: "0 0 8px" }}>{keeps}</p>}
+          <p style={{ margin: "0 0 10px" }}><b>This can’t be undone.</b></p>
+          <label className="fl" style={{ margin: 0 }}>
+            <span>Type DELETE to confirm</span>
+            <input className="inp" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" aria-label="Type DELETE to confirm" />
+          </label>
+        </div>
+        <div className="ab">
+          <button type="button" onClick={onClose} autoFocus>Cancel</button>
+          <button type="button" className="red" disabled={!ready} style={ready ? undefined : { opacity: 0.4, cursor: "not-allowed" }} onClick={() => ready && onOk()}>Delete account</button>
         </div>
       </div>
     </Layer>
@@ -268,11 +298,12 @@ export function NavLinks({ items, variant }: { items: NavItem[]; variant: "side"
           <Link key={it.href + i} href={it.href} className="ni" aria-current={i === cur ? "page" : undefined}>
             {it.dot ? <span className="dot" style={{ background: it.dot }} /> : <I n={it.icon} />}
             {it.label}
-            {it.count ? <span className="cnt">{it.count}</span> : null}
+            {it.count ? <span className="nb" aria-label={`${it.count} new`}>{it.count > 99 ? "99+" : it.count}</span> : null}
           </Link>
         ) : (
           <Link key={it.href + i} href={it.href} aria-current={i === cur ? "page" : undefined}>
             <I n={it.icon} />{it.label}
+            {it.count ? <span className="nb" aria-label={`${it.count} new`}>{it.count > 99 ? "99+" : it.count}</span> : null}
           </Link>
         ),
       )}
@@ -300,4 +331,11 @@ export function SearchBox({ placeholder, value }: { placeholder: string; value: 
       <input className="inp" style={{ paddingLeft: 40 }} placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} />
     </label>
   );
+}
+
+/** Records that the viewer opened a course section, which clears its red count. */
+export function MarkSeen({ courseId, sections }: { courseId: string; sections: ("assignments" | "files" | "announcements" | "grades")[] }) {
+  const key = sections.join(",");
+  useEffect(() => { markSeen(courseId, key.split(",") as typeof sections); }, [courseId, key]);
+  return null;
 }

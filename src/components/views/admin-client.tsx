@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import * as A from "@/lib/actions";
 import type { Result } from "@/lib/actions";
-import { Confirm, Sheet, toast, useAct } from "@/components/client";
+import { Confirm, Sheet, toast, useAct, DeleteWarning } from "@/components/client";
 import { Av, I, Pill } from "@/components/ui";
 
 const linkToast = (r: Result) => {
@@ -111,7 +111,10 @@ export function PersonRow({ p, me }: { p: Person; me: string }) {
         </Sheet>
       )}
       {ask === "deact" && <Confirm title={`Deactivate ${label}?`} msg="They’re signed out everywhere and can’t sign in. Their work and grades are kept." ok="Deactivate" onClose={() => setAsk(null)} onOk={() => { setAsk(null); act(() => A.setStatus(p.id, "deactivated"), { then: done }); }} />}
-      {ask === "delete" && <Confirm title={`Delete ${label}’s account?`} msg={p.role === "student" ? "Their sign-in, enrollments, submissions, uploaded files and grades are deleted. This can’t be undone." : "Their sign-in is deleted and they’re taken off every course they grade. Grades they gave stay, without their name. This can’t be undone."} ok="Delete account" onClose={() => setAsk(null)} onOk={() => { setAsk(null); act(() => A.deleteAccount(p.id), { then: done }); }} />}
+      {ask === "delete" && <DeleteWarning title={`Delete ${label}’s account?`} onClose={() => setAsk(null)}
+        items={p.role === "student" ? ["Their sign-in and profile", "Their course enrollments", "Every assignment they submitted, and the uploaded files", "Their grades and feedback"] : ["Their sign-in and profile", "Their place on every course they grade"]}
+        keeps={p.role === "student" ? undefined : "Grades they gave stay with the students, without their name."}
+        onOk={() => { setAsk(null); act(() => A.deleteAccount(p.id), { then: done }); }} />}
       {ask === "revoke" && <Confirm title="Cancel this invite?" msg={`The link sent to ${p.email} stops working.`} ok="Cancel invite" onClose={() => setAsk(null)} onOk={() => { setAsk(null); act(() => A.revokeInvite(p.id), { then: done }); }} />}
     </>
   );

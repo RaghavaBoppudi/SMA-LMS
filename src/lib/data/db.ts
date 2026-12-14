@@ -2,7 +2,7 @@
 // Two implementations: mock/ (in-memory, used until Supabase env is set) and
 // supabase.ts (per-request client; RLS and Postgres functions enforce rules).
 
-import type { Contact, Tables, TableName, Where, UploadIntent, AuditLog } from "./types";
+import type { Contact, Tables, TableName, Where, UploadIntent, AuditLog, SeenSection } from "./types";
 
 export class DbError extends Error {
   constructor(message: string, public field?: string) {
@@ -46,6 +46,7 @@ export interface Rpcs {
   set_role: { args: { user_id: string; role: "student" | "grader" | "instructor" | "admin" }; result: void };
   set_status: { args: { user_id: string; status: "active" | "deactivated" }; result: void };
   begin_delete_user: { args: { user_id: string }; result: { paths: string[]; name: string } };
+  mark_seen: { args: { course_id: string; sections: SeenSection[] }; result: void };
   update_settings: { args: { retention_days?: number; max_upload_mb?: number; require_approval?: boolean }; result: void };
   invite_lookup: { args: { token_hash: string }; result: { email: string; role: string; inviter: string; expires_at: string; state: "ok" | "used" | "expired" | "revoked" } | null };
   outbox_stuck_count: { args: Record<string, never>; result: number };

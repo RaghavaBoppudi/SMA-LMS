@@ -25,6 +25,17 @@ export const BtnLink = ({ href, children, cls = "p", icon, target }: { href: str
   </Link>
 );
 
+/** A file the viewer can download: a plain link (the route redirects to a short-lived signed URL). */
+export function FileRow({ name, meta, href }: { name: string; meta?: ReactNode; href: string }) {
+  return (
+    <a className="row ic" href={href} download>
+      <span className="ico o"><I n="doc" /></span>
+      <span className="tx"><span className="t1" style={{ display: "block" }}>{name}</span>{meta ? <span className="t2" style={{ display: "block" }}>{meta}</span> : null}</span>
+      <span className="rt" style={{ color: "var(--acc-ink)", fontWeight: 500, gap: 6 }}><I n="arrow_down_circle" /> Download</span>
+    </a>
+  );
+}
+
 export function Row({ t, s, ic, ict = "", rt, href, onClick, button, chev, dim, av, className = "" }: {
   t: ReactNode; s?: ReactNode; ic?: string; ict?: "" | "o" | "g"; rt?: ReactNode; href?: string; onClick?: () => void; button?: boolean; chev?: boolean; dim?: boolean; av?: string; className?: string;
 }) {

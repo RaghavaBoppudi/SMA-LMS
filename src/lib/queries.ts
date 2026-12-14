@@ -68,8 +68,62 @@ export const getSidebar = cache(async (v: Viewer) => {
   } else if (v.role === "instructor") {
     courses = (await db.select("courses", { instructor_id: v.id })).filter((c) => c.status !== "closed");
   }
-  return { courses: courses.sort((a, b) => a.starts_on.localeCompare(b.starts_on)).map((c) => ({ id: c.id, name: c.name })), queue };
+  const sorted = courses.sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  const badges = await courseBadges(v, sorted.map((c) => c.id));
+  const newGrades = v.role === "student" ? [...badges.values()].reduce((t, b) => t + b.grades, 0) : 0;
+  return { courses: sorted.map((c) => ({ id: c.id, name: c.name, count: badgeTotal(badges.get(c.id)) })), queue, newGrades };
 });
+
+// ---------------- "needs attention" counts ----------------
+export type Badges = { assignments: number; files: number; announcements: number; grades: number; people: number };
+const NO_BADGES: Badges = { assignments: 0, files: 0, announcements: 0, grades: 0, people: 0 };
+const after = (t: string | null | undefined, since: string | undefined) => !!t && (!since || t > since);
+
+/**
+ * Red counts on course sections, per course.
+ * Students: what's new since they last opened that section (assignments not yet
+ * submitted, course content, announcements, released grades).
+ * Instructors (and admins in a course): work waiting on them (join requests on
+ * People, draft grades to approve on Grades). Graders: submissions to grade.
+ */
+export const courseBadges = cache(async (v: Viewer, courseIds: string[]): Promise<Map<string, Badges>> => {
+  const out = new Map(courseIds.map((id) => [id, { ...NO_BADGES }]));
+  if (!courseIds.length) return out;
+  const db = await getDb();
+  if (v.role === "student") {
+    const [seen, assignments, files, anns, subs] = await Promise.all([
+      // Tolerates a database without migration 0005 yet: everything counts as unseen.
+      db.select("section_seen", { user_id: v.id, course_id: courseIds }).catch(() => []),
+      db.select("assignments", { course_id: courseIds }),
+      db.select("course_files", { course_id: courseIds }),
+      db.select("announcements", { course_id: courseIds }),
+      db.select("submissions", { student_id: v.id }),
+    ]);
+    const last = (c: string, s: string) => seen.find((x) => x.course_id === c && x.section === s)?.seen_at;
+    const done = new Set(subs.filter((x) => x.current_version > 0).map((x) => x.assignment_id));
+    for (const a of assignments) if (a.published_at && !done.has(a.id) && after(a.published_at, last(a.course_id, "assignments"))) out.get(a.course_id)!.assignments++;
+    for (const f of files) if (after(f.created_at, last(f.course_id, "files"))) out.get(f.course_id)!.files++;
+    for (const x of anns) if (x.author_id !== v.id && after(x.created_at, last(x.course_id, "announcements"))) out.get(x.course_id)!.announcements++;
+    const done2 = subs.filter((x) => x.current_version > 0);
+    const grades = done2.length ? await db.select("grades", { submission_id: done2.map((x) => x.id), status: "approved" }) : [];
+    const am = byId(assignments), sm = byId(done2);
+    for (const g of grades) {
+      const c = am.get(sm.get(g.submission_id)?.assignment_id ?? "")?.course_id;
+      if (c && out.has(c) && after(g.approved_at, last(c, "grades"))) out.get(c)!.grades++;
+    }
+  } else if (v.role === "grader") {
+    for (const w of await graderWork()) if (w.state === "todo" && out.has(w.assignment.course_id)) out.get(w.assignment.course_id)!.assignments++;
+  } else {
+    const [reqs, assignments] = await Promise.all([db.select("enrollments", { course_id: courseIds, status: "requested" }), db.select("assignments", { course_id: courseIds })]);
+    for (const e of reqs) out.get(e.course_id)!.people++;
+    const subs = assignments.length ? await db.select("submissions", { assignment_id: assignments.map((a) => a.id) }) : [];
+    const drafts = subs.length ? await db.select("grades", { submission_id: subs.map((x) => x.id), status: "draft" }) : [];
+    const am = byId(assignments), sm = byId(subs);
+    for (const g of drafts) { const c = am.get(sm.get(g.submission_id)?.assignment_id ?? "")?.course_id; if (c) out.get(c)!.grades++; }
+  }
+  return out;
+});
+export const badgeTotal = (b?: Badges) => (b ? b.assignments + b.files + b.announcements + b.grades + b.people : 0);
 
 // ---------------- student ----------------
 export async function studentHome(v: Viewer) {

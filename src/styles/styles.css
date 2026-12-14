@@ -275,3 +275,8 @@ td.num{font-weight:500}
 .signin .wm{font:700 22px/1 var(--display);letter-spacing:-.035em;margin-bottom:40px;color:var(--ink)}
 .signin .hd1{font:600 30px/1.15 var(--display);letter-spacing:-.03em;margin:0 0 10px;background:none;color:var(--ink);-webkit-background-clip:initial;background-clip:initial}
 .signin .box .btn.l{margin-top:8px}
+/* "Needs attention" count: red dot with a number */
+.nb{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:999px;background:#e5484d;color:#fff;font:600 11px/1 var(--font);font-variant-numeric:tabular-nums;vertical-align:middle}
+.ni .nb{margin-left:auto}
+.tabbar .nb{position:absolute;top:2px;left:calc(50% + 6px);margin:0}
+.tabbar a{position:relative}

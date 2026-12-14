@@ -71,7 +71,7 @@ export default async function GradePage({ params }: { params: Promise<{ courseId
   const stu = firstName(student.full_name);
   const held = (claim && !claim.ok) || d.heldBy;
   const approved = g?.status === "approved";
-  const tabs = await Promise.all(d.files.map(async (f) => ({ name: f.file_name, node: await preview(f) })));
+  const tabs = await Promise.all(d.files.map(async (f) => ({ name: f.file_name, href: `/files/sub/${f.id}`, node: await preview(f) })));
 
   return (
     <div className="wrapc">

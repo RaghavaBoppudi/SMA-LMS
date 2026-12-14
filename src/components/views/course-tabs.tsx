@@ -157,7 +157,7 @@ function SessionForm({ courseId, session, row }: { courseId: string; session?: {
         <Fl label="Date" name="date"><input className="inp" type="date" name="date" defaultValue={z.ymd} /></Fl>
         <Fl label="Start time (IST)"><input className="inp" type="time" name="time" defaultValue={z.hhmm} step={900} /></Fl>
       </div>
-      <small className="note" style={{ margin: 0 }}>Students see this in their own time zone{session ? " and get an email if it changes" : ""}.</small>
+      <small className="note" style={{ margin: 0 }}>Students see this in their own time zone.</small>
       {session && (session.status === "cancelled"
         ? <ActBtn action={A.setSessionStatus.bind(null, session.id, "scheduled")} label="Restore session" cls="s w" />
         : <ActBtn action={A.setSessionStatus.bind(null, session.id, "cancelled")} label="Cancel this session" cls="d w" />)}
@@ -200,7 +200,7 @@ export async function Files({ cv }: Ctx) {
             );
           })}
         </List>
-      ) : <Empty ic="folder" t="Nothing here yet" s={ins ? "Upload slides and notes, or add a recording link." : "Your instructor hasn’t shared files yet."} />}
+      ) : <Empty ic="folder" t="Nothing here yet" s={ins ? "Upload slides and notes, or add a recording link." : "Your instructor hasn’t shared any course content yet."} />}
     </>
   );
 }
@@ -218,7 +218,7 @@ export async function Announcements({ cv }: Ctx) {
             <div className="ann" key={a.id}>
               <div style={{ display: "flex", gap: 12, justifyContent: "space-between" }}>
                 <b>{a.title}</b>
-                {ins && <ActBtn action={A.deleteAnnouncement.bind(null, a.id)} label="Delete" cls="d sm" confirm={{ title: "Delete this announcement?", msg: "Students won’t see it any more. Emails already sent stay sent.", ok: "Delete" }} />}
+                {ins && <ActBtn action={A.deleteAnnouncement.bind(null, a.id)} label="Delete" cls="d sm" confirm={{ title: "Delete this announcement?", msg: "Students won’t see it any more.", ok: "Delete" }} />}
               </div>
               <p>{a.body}</p>
               <small>{a.author} · {relTime(a.created_at)}</small>
