@@ -46,8 +46,7 @@ export default async function Settings() {
               rt={<SelectSave label="Retention" value={String(S.retention_days)} options={["30", "60", "90", "180"].map((d) => [d, `${d} days`])} action={async (x) => { "use server"; return A.updateSettings({ retention_days: Number(x) }); }} />} />
             <Row t="Largest file students can upload" chev={false}
               rt={<SelectSave label="Max upload" value={String(S.max_upload_mb)} options={["10", "20", "50"].map((d) => [d, `${d} MB`])} action={async (x) => { "use server"; return A.updateSettings({ max_upload_mb: Number(x) }); }} />} />
-            <Row t="Instructor approves grades before students see them" chev={false}
-              rt={<Switch on={S.require_approval} label="Grade approval" action={async (x) => { "use server"; return A.updateSettings({ require_approval: x }); }} />} />
+            <Row t="Instructor approves grades before students see them" s="Always on in this version" chev={false} />
           </List>
         </>
       )}
@@ -56,11 +55,10 @@ export default async function Settings() {
         {v.role === "student" ? (
           <>
             <Row t="Email me when a grade is ready" chev={false} rt={<Switch on={P.gradeMail ?? true} label="Grade emails" action={async (x) => { "use server"; return A.updatePrefs({ gradeMail: x }); }} />} />
-            <Row t="Session reminder" chev={false} rt={<SelectSave label="Session reminder" value={P.remind ?? "60"} options={[["0", "Off"], ["15", "15 minutes before"], ["60", "1 hour before"]]} action={async (x) => { "use server"; return A.updatePrefs({ remind: x as "0" | "15" | "60" }); }} />} />
+            <Row t="Session reminders" s="Coming soon. Check Today for your next session." chev={false} />
           </>
         ) : (
-          <Row t={v.role === "grader" ? "Daily summary of new submissions" : "One daily summary instead of every event"} chev={false}
-            rt={<Switch on={P.daily ?? true} label="Daily summary" action={async (x) => { "use server"; return A.updatePrefs({ daily: x }); }} />} />
+          <Row t="Daily summary" s="Coming soon" chev={false} />
         )}
       </List>
       <h2>Account</h2>

@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { cleanAbandonedUploads } from "../../src/lib/cleanup.ts";
 
 const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL, ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!URL_ || !ANON || !SERVICE) { console.error("Set the Supabase values in .env.local"); process.exit(1); }
@@ -104,6 +105,17 @@ try {
   const g = (await asS.from("grades").select("score, status")).data[0];
   ok(g?.score == 9 && g.status === "approved", "student sees the released grade (9/10)");
   ok((await asS.from("profiles").select("id").eq("id", G.id)).data.length === 1 && (await asG.from("profiles").select("id").eq("role", "student").neq("id", S.id)).data.length === 0, "privacy: grader sees only their students");
+
+  console.log("Abandoned uploads");
+  const ab = await call(asS, "begin_submission", { assignment_id: aid, files: [{ name: "draft.py", size: 10, type: "text/x-python" }] });
+  const abPath = ab.files[0].storage_path; made.paths.push(abPath);
+  const { data: abUp } = await asS.storage.from("submissions").createSignedUploadUrl(abPath);
+  await fetch(abUp.signedUrl, { method: "PUT", body: "print(1)\n", headers: { "content-type": "text/x-python" } });
+  await admin.from("submission_files").update({ created_at: new Date(Date.now() - 2 * 864e5).toISOString() }).eq("id", ab.files[0].id);
+  const n = await cleanAbandonedUploads(admin);
+  ok(n >= 1 && !(await admin.from("submission_files").select("id").eq("id", ab.files[0].id)).data.length, "an upload left unfinished for a day is cleared");
+  ok(!(await admin.storage.from("submissions").download(abPath)).data, "its stored file is removed");
+  ok((await admin.from("submissions").select("current_version").eq("id", b.submission_id)).data[0]?.current_version === 1, "the finished submission is untouched");
 
   console.log("Deleting accounts");
   const gd2 = await call(asA, "begin_delete_user", { user_id: G.id });

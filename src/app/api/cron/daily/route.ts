@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { flushOutbox } from "@/lib/email";
 import { isMock } from "@/lib/data";
+import { cleanAbandonedUploads } from "@/lib/cleanup";
 
 // Daily job (Vercel Cron sends "Authorization: Bearer $CRON_SECRET"):
 // 1. send any emails still waiting, 2. remind students 30 and 7 days before a
-// closed course's uploads are deleted, 3. delete uploads past their date.
+// closed course's uploads are deleted, 3. delete uploads past their date,
+// 4. clear uploads abandoned mid-way (tab closed before "Submit" finished).
 export async function GET(req: NextRequest) {
   if (!process.env.CRON_SECRET || req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return new NextResponse("Unauthorized", { status: 401 });
   if (isMock()) return NextResponse.json({ ok: true, mock: true });
@@ -41,6 +43,8 @@ export async function GET(req: NextRequest) {
     deleted += files.length;
   }
 
+  const abandoned = await cleanAbandonedUploads(sb);
+
   const mail = await flushOutbox(200);
-  return NextResponse.json({ ok: true, reminded, deleted, ...mail });
+  return NextResponse.json({ ok: true, reminded, deleted, abandoned, ...mail });
 }

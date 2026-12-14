@@ -61,7 +61,18 @@ export async function flushOutbox(limit = 50) {
   const { data, error } = await sb.rpc("outbox_claim", { p_limit: limit });
   if (error) { console.error("outbox_claim", error.message); return { sent: 0, failed: 0 }; }
   let sent = 0, failed = 0;
-  for (const m of (data ?? []) as { id: string; to_email: string | null; to_name: string | null; template: string; data: D }[]) {
+  const rows = (data ?? []) as { id: string; to_email: string | null; to_name: string | null; template: string; data: D }[];
+  // Students can turn grade emails off in Settings.
+  const muted = new Set<string>();
+  const gradeIds = rows.filter((m) => m.template === "grade-released").map((m) => m.id);
+  if (gradeIds.length) {
+    const { data: ob } = await sb.from("email_outbox").select("id, to_user_id").in("id", gradeIds);
+    const { data: ps } = await sb.from("profiles").select("id, prefs").in("id", (ob ?? []).map((o) => o.to_user_id).filter(Boolean));
+    const off = new Set((ps ?? []).filter((p) => (p.prefs as { gradeMail?: boolean } | null)?.gradeMail === false).map((p) => p.id));
+    for (const o of ob ?? []) if (off.has(o.to_user_id)) muted.add(o.id);
+  }
+  for (const m of rows) {
+    if (muted.has(m.id)) { await sb.rpc("outbox_mark", { p_id: m.id, p_ok: true, p_error: "Not sent: the student turned off grade emails" }); continue; }
     const t = TEMPLATES[m.template];
     const r = !m.to_email ? { ok: false, error: "No address" } : !t ? { ok: false, error: `Unknown template ${m.template}` } : await sendEmail(m.to_email, t(m.data, (m.to_name ?? "").split(" ")[0] || "there"));
     await sb.rpc("outbox_mark", { p_id: m.id, p_ok: r.ok, p_error: r.ok ? null : r.error ?? null });

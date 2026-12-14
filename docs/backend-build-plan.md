@@ -82,7 +82,7 @@ Twenty tables in migrations 0001 to 0004, named in the prototype's terms (course
 | `private.contacts` | `user_id`, `email`, `phone` | In a schema the public API cannot reach. Readable by the owner through `my_contact()`, by administrators for staff through `admin_staff_contacts()`, and by server jobs. |
 | `staff_invites` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `used_at`, `revoked_at` | One live invitation per email. Only a hash of the token is stored. |
 | `audit_log` | `actor_id`, `action`, `kind`, `summary`, `detail`, `at` | Written by the guarded functions for role, status, enrollment, grade, course, settings and deletion changes. |
-| `app_settings` | `retention_days`, `max_upload_mb`, `require_approval` | **New.** One row. Read by `close_course` and `begin_submission`; edited by administrators through `update_settings`. |
+| `app_settings` | `retention_days`, `max_upload_mb`, `require_approval` | **New.** One row. Read by `close_course` and `begin_submission`; edited by administrators through `update_settings`. `require_approval` is reserved for Phase 2. |
 
 ### Courses
 
@@ -260,6 +260,8 @@ The course identifier comes first so that a course's files form one folder. The 
 5. **Zip check:** reads the table of contents without unpacking; rejects encrypted entries, nested archives, `..` or absolute paths, disallowed types, more than 500 entries or more than 100 MB unpacked; saves the listing for the grader.
 6. **Commit:** if every file passed, one database function advances `current_version` and marks the submission submitted with its time and late flag. If any file failed, that version's files are removed, the student sees which file failed and why, and the previous version is untouched.
 
+If a student closes the page before an upload finishes, the reserved rows stay pending. The daily job removes pending files older than one day, with their stored objects, and deletes the empty submission a first attempt leaves behind. Finished submissions are never touched.
+
 Sample valid and invalid files for each rule are provided in `test-files/`.
 
 ### Retention
@@ -288,7 +290,7 @@ The sender in `lib/email.ts` claims queued rows, renders the template, calls Res
 
 | Job | Frequency | Runs on |
 |---|---|---|
-| `/api/cron/daily`: send waiting emails, expiry reminders, delete expired files | Daily | Vercel Cron |
+| `/api/cron/daily`: send waiting emails, expiry reminders, delete expired files, clear abandoned uploads | Daily | Vercel Cron |
 
 The route requires the `CRON_SECRET` header.
 
@@ -325,7 +327,7 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 ### How a change reaches production
 
 1. Work on a branch and open a pull request.
-2. Automated checks: type checks, build and the database flow test.
+2. Automated checks: type checks, build and the database flow test (to be enabled in the testing phase; until then run `npx tsc --noEmit`, `npm run build` and `npm run test:db` by hand).
 3. Vercel builds a preview against staging.
 4. If the change adds a migration, apply it to staging.
 5. Merge to `main`, apply the migration to production, and Vercel deploys the application. Migrations are additive so the running version keeps working during a deploy.
@@ -347,7 +349,7 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 | Suite | Command | Coverage | Result (14 December 2026) |
 |---|---|---|---|
 | Database flow test | `npm run test:db` | Applies all migrations to an in-process Postgres and exercises every rule as each role: invitations, privacy, enrollment and seats, uploads and storage paths, executables, holds, grading and approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion. Also tests the upgrade script against the earlier schema. | 70 checks passed; upgrade passed |
-| Live smoke test | `npm run test:live` | Runs against the configured Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release and account deletion. Removes everything it creates. | 24 checks passed |
+| Live smoke test | `npm run test:live` | Runs against the configured Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion. Removes everything it creates. | 27 checks passed |
 | Upload test files | `test-files/README.md` | Six valid and eight invalid files for manual testing through the interface | Each file behaves as documented |
 
 The database flow test is the most valuable suite in the project, because a data leak is the most serious defect the portal can have. It should run on every pull request.
@@ -368,7 +370,8 @@ The database flow test is the most valuable suite in the project, because a data
 | Account deletion (administrator and self-service) | Done |
 | Announcements, instructor messages, gradebook | Done (planned for Phase 2) |
 | Administrator overview, reports with Excel export, activity log, organization settings | Done (planned for Phase 2) |
-| Email outbox and templates through Resend; daily job for reminders and retention | Done; requires a Resend key and verified domain |
+| Email outbox and templates through Resend; daily job for reminders, retention and abandoned uploads | Done; requires a Resend key and verified domain |
+| Students' "email me when a grade is ready" preference | Done (grade emails are skipped for students who turn it off) |
 | Demonstration mode | Done |
 
 ### Remaining work
@@ -378,11 +381,14 @@ The database flow test is the most valuable suite in the project, because a data
 | Resend account, verified sending domain and `RESEND_API_KEY` | Before go-live |
 | Production hosting on Vercel, custom domain, production redirect URLs | Before go-live |
 | Separate staging Supabase project | Before go-live (recommended) |
-| Automated checks on pull requests (type checks, build, database flow test) | Before go-live |
-| Cleanup of abandoned pending uploads in the daily job | Phase 2 |
-| Session reminder emails | Phase 2 |
+| ESLint setup, and automated checks on every push (type checks, build, database flow test) | Testing phase |
+| Session reminder emails (the Settings option shows "Coming soon" in version 1) | Phase 2 |
+| Email retry every 15 minutes (version 1 retries after each new action and in the daily job) | Phase 2 |
+| Daily summary emails for staff (the Settings option shows "Coming soon" in version 1) | Phase 2 |
 | Per-student and whole-course zip downloads | Phase 2 |
-| Enforcing the `require_approval` setting (approval currently always applies) | Phase 2 |
+| Word document previews when grading (download only in version 1) | Phase 2 |
+| Optional grade approval: the `require_approval` setting (version 1 always requires approval; the switch is not shown) | Phase 2 |
+| Error tracker, daily-job health log, storage used on the administrator overview | Phase 2 |
 | Co-instructors | Later |
 
 ### What to cut first if the schedule slips

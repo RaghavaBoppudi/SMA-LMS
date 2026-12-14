@@ -20,7 +20,7 @@
 | Staff invites | Only administrators invite. Instructors add graders who already have an account; they cannot invite new people. The invite email is sent directly rather than through the outbox, because the raw token is never stored. |
 | Uploads | Executable files are refused on every assignment, including assignments that accept any file type. |
 | Settings | Retention period, maximum upload size and grade approval are stored in `app_settings` and edited by administrators. |
-| Scheduled jobs | One daily job replaces the three planned schedules. Emails are also sent immediately after each action. |
+| Scheduled jobs | One daily job replaces the three planned schedules. Emails are also sent immediately after each action. Session reminders and a 15-minute email retry move to Phase 2. |
 | Code layout | One file for all writes and one for all reads, behind a data-layer interface that also supports a built-in demonstration mode. |
 | Open questions | All five questions from version 1.0 are now decided (see the final section). |
 
@@ -94,7 +94,7 @@ There is no separate API server. Next.js Server Components perform reads and Ser
 | Database | Supabase Postgres | Tables, row-level security, helper functions, guarded functions for every write, audit records | Send email or touch files |
 | File storage | Supabase Storage, three private buckets | Submissions, course notes and generated exports, served on signed links | Hold recordings |
 | Email | Resend, through the `email_outbox` table | Invitations, enrollment decisions, released grades, announcements, instructor messages, file-expiry notices | Send anything not queued, except invitations |
-| Scheduled job | Vercel Cron calling `/api/cron/daily` | Sends waiting emails, sends expiry reminders, deletes expired files | Run without the `CRON_SECRET` header |
+| Scheduled job | Vercel Cron calling `/api/cron/daily` | Sends waiting emails, sends expiry reminders, deletes expired files, clears abandoned uploads | Run without the `CRON_SECRET` header |
 
 ## 6. Code layout
 
@@ -174,7 +174,7 @@ erDiagram
 
 **Why `course_graders` was added.** Version 1.0 attached graders only to individual assignments, so a grader had no place on a course until an assignment existed. The roster lets an instructor attach graders when setting up the course and then choose among them for each assignment. Only accounts that already hold the grader role can be added.
 
-**Why `app_settings` was added.** The prototype's administrator settings screen sets the file retention period (30, 60, 90 or 180 days), the maximum upload size (10, 20 or 50 MB) and whether grades need approval. These values must be read by the database functions themselves, so they are stored in a one-row table rather than in application configuration. In version 1 the grade-approval step always applies; the stored flag is reserved for a later release.
+**Why `app_settings` was added.** The prototype's administrator settings screen sets the file retention period (30, 60, 90 or 180 days), the maximum upload size (10, 20 or 50 MB) and whether grades need approval. These values must be read by the database functions themselves, so they are stored in a one-row table rather than in application configuration. In version 1 the grade-approval step always applies and the switch is not shown; the stored flag is reserved for Phase 2.
 
 **Integrity rules held by the database:**
 
@@ -254,7 +254,7 @@ Storage policies allow a student to write only to the exact path the server rese
 
 **Direct upload.** A Vercel function accepts a request body of about 4.5 MB on every plan, so a 20 MB file cannot pass through the server. The server grants the right to upload and checks the stored file afterwards.
 
-**Checks after upload.** The object exists and its size matches. The first bytes match the claimed type: `%PDF` for PDF; `PK` for docx and zip, and a docx must contain `[Content_Types].xml`; notebooks parse as JSON with `nbformat`; csv, py and sql are valid UTF-8. Zip archives are inspected through their table of contents without unpacking; encrypted entries, nested archives, `..` or absolute paths, disallowed types, more than 500 entries or more than 100 MB unpacked are rejected. Executable files (for example exe, msi, dmg, apk, jar, bat) are refused on every assignment, by extension and by file signature. A failed check deletes that version's files and keeps the previous version.
+**Checks after upload.** The object exists and its size matches. The first bytes match the claimed type: `%PDF` for PDF; `PK` for docx and zip, and a docx must contain `[Content_Types].xml`; notebooks parse as JSON with `nbformat`; csv, py and sql are valid UTF-8. Zip archives are inspected through their table of contents without unpacking; encrypted entries, nested archives, `..` or absolute paths, disallowed types, more than 500 entries or more than 100 MB unpacked are rejected. Executable files (for example exe, msi, dmg, apk, jar, bat) are refused on every assignment, by extension and by file signature. A failed check deletes that version's files and keeps the previous version. Uploads abandoned before they finish are cleared by the daily job after one day.
 
 **Retention.** Closing a course sets `files_expire_on` to the close date plus the retention period (90 days by default). Reminder emails go out 30 and 7 days before. On the day, the daily job deletes the course's submission files and stamps `deleted_at`; grades, feedback and file names are kept.
 
@@ -469,7 +469,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 |---|---|---|
 | Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion | 70 checks passed |
 | Upgrade test | The combined script applied over the previous LMS schema; existing users kept, administrator restored, demonstration accounts removed | Passed |
-| Live smoke test (`npm run test:live`) | Run against the SMATech Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release and account deletion; cleans up after itself | 24 checks passed |
+| Live smoke test (`npm run test:live`) | Run against the SMATech Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion; cleans up after itself | 27 checks passed |
 | Interface walkthrough | Student, grader, instructor and administrator journeys in the browser | Passed |
 
 ## 15. Risks and alternatives considered
