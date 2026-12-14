@@ -280,3 +280,6 @@ td.num{font-weight:500}
 .ni .nb{margin-left:auto}
 .tabbar .nb{position:absolute;top:2px;left:calc(50% + 6px);margin:0}
 .tabbar a{position:relative}
+/* Gradebook cell: score plus a View button */
+.gcell{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;white-space:nowrap}
+.gcell .btn.sm{height:26px;padding:0 10px;font-size:12px}

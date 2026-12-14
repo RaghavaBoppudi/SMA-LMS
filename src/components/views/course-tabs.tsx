@@ -259,10 +259,14 @@ export async function Grades({ v, cv }: Ctx) {
                     const past = Date.parse(a.due_at) < Date.now();
                     return (
                       <td key={a.id} className="num">
-                        {!x ? <span style={{ color: "var(--ink3)" }}>{past ? "Missing" : "—"}</span>
-                          : x.grade?.status === "draft" ? <Link className="draft" href={`/grade/${c.id}/${s.id}/${a.id}`}>{x.grade.score}</Link>
-                          : x.grade ? <Link href={`/grade/${c.id}/${s.id}/${a.id}`} style={{ color: "var(--ink)" }}>{x.grade.score}</Link>
-                          : <Link href={`/grade/${c.id}/${s.id}/${a.id}`} style={{ color: "var(--ink2)" }}>Ungraded</Link>}
+                        {!x ? <span style={{ color: "var(--ink3)", fontSize: 13 }}>{past ? "Missing" : "Not submitted"}</span> : (
+                          <span className="gcell">
+                            {x.grade?.status === "draft" ? <Link className="draft" href={`/grade/${c.id}/${s.id}/${a.id}`}>{x.grade.score}</Link>
+                              : x.grade ? <Link href={`/grade/${c.id}/${s.id}/${a.id}`} style={{ color: "var(--ink)" }}>{x.grade.score}</Link>
+                              : <Link href={`/grade/${c.id}/${s.id}/${a.id}`} style={{ color: "var(--ink2)", fontSize: 13 }}>Ungraded</Link>}
+                            <Link className="btn s sm" href={`/grade/${c.id}/${s.id}/${a.id}`} aria-label={`View ${s.name}’s submission for ${a.title}`}>View</Link>
+                          </span>
+                        )}
                       </td>
                     );
                   })}

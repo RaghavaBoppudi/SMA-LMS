@@ -434,6 +434,10 @@ Opening a section calls `mark_seen`, which records the time in `section_seen`; c
 
 Submitted files can be downloaded by the student who sent them, by the assignment's graders and by the course's instructor: the student from the assignment page, staff from the grading page next to the preview. Every download goes through `/files/sub/[id]`, which checks access through row-level security and redirects to a signed link that expires after 60 seconds.
 
+### Gradebook
+
+The instructor's Grades tab is a table of students by assignments. Each submitted cell shows the score (or Ungraded) and a **View** button that opens the submission with its files, preview and grade. Cells read "Not submitted" before the due date and "Missing" after it.
+
 ### Closing a course
 
 The instructor closes the course, which sets `closed_at` and `files_expire_on`. Students can still read their grades and download their files until the files expire.

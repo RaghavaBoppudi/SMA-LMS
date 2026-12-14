@@ -205,6 +205,8 @@ Each prototype view became one Next.js page, and each button handler became one 
 
 Red counts: students see new assignments not yet submitted, new course content, new announcements and newly released grades since they last opened each tab; instructors see join requests on People and draft grades to approve on Grades; graders see submissions to grade beside each course in the sidebar. Opening a tab calls `markSeen`.
 
+Gradebook: on the instructor's Grades tab, each submitted cell shows the score (or Ungraded) and a View button that opens the submission's grading page; cells with no submission read "Not submitted", or "Missing" after the due date.
+
 Downloads: the student's assignment page lists each submitted file with a Download button; the grading page (used by graders and instructors) has a Download button beside the file preview.
 
 Supporting routes: `/auth/callback` (sign-in and invitation acceptance), `/auth/signout`, `/files/course/[id]` and `/files/sub/[id]` (signed download links after a row-level security check), and `/api/cron/daily`.
