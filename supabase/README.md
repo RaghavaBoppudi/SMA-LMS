@@ -1,0 +1,32 @@
+# SMELearn database scripts
+
+Run these in the Supabase SQL Editor. Never edit `setup-new-project.sql` or `apply-to-existing-project.sql` by hand: they are generated from `migrations/` and `seed-domains.sql` by `node supabase/tests/build-apply.mjs`.
+
+## A brand-new project (production)
+
+| Order | File | When |
+|---|---|---|
+| 1 | `setup-new-project.sql` | Once, on the empty project. Contains migrations 0001 to 0005 and the four course domains, in one transaction. |
+| 2 | `set-first-admin.sql` | After the first administrator has signed in once with Google. Replace `<smatech-admin-email>` first. |
+
+## An existing project that already runs SMELearn
+
+Run only the migrations it does not have yet, in number order.
+
+| Migration | Adds |
+|---|---|
+| `0001_schema.sql` | Tables, row-level security, sign-up trigger |
+| `0002_functions.sql` | Helper and guarded functions for every write |
+| `0003_storage.sql` | Private storage buckets and their policies |
+| `0004_delete_accounts.sql` | Account deletion rules and `begin_delete_user` |
+| `0005_seen_and_quiet_announcements.sql` | `section_seen` and `mark_seen` for red counts; announcements no longer emailed |
+
+New schema changes go in a new numbered file (0006 and on); then rerun `build-apply.mjs` so the one-paste scripts stay complete.
+
+## Other files
+
+- `apply-to-existing-project.sql`: one-time upgrade for the development project that held the earlier LMS schema. Not for new projects.
+- `seed-domains.sql`: the four course domains (already inside `setup-new-project.sql`).
+- `backfill-existing-users.sql`, `reset-old-lms.sql`, `legacy-v0/`: development history only.
+- `email-templates/`: the Supabase Auth email template.
+- `tests/`: `npm run test:db` (local Postgres) and `npm run test:live` (the configured Supabase project).
