@@ -1,3 +1,4 @@
+import { zoomConfigured } from "@/lib/zoom";
 import { getSettings, getSidebar, getViewer } from "@/lib/queries";
 import * as A from "@/lib/actions";
 import { SelectSave, Switch, ThemeSeg } from "@/components/client";
@@ -37,7 +38,7 @@ export default async function Settings() {
         <>
           <h2>Connections</h2>
           <List>
-            <Row t="Zoom" s="Instructors paste a meeting link for each course" ic="videocam" ict="g" chev={false} />
+            <Row t="Zoom" s={zoomConfigured() ? "Connected. Attendance is read from Zoom after each class." : "Instructors paste a meeting link for each course. Attendance needs the Zoom keys (see the go-live guide)."} ic="videocam" ict={zoomConfigured() ? "g" : ""} chev={false} />
             <Row t="Email" s={process.env.RESEND_API_KEY ? "Sending through Resend" : "Not set up yet. Emails wait in the outbox."} ic="envelope" ict={process.env.RESEND_API_KEY ? "g" : ""} chev={false} />
           </List>
           <h2>Policies</h2>
@@ -46,6 +47,8 @@ export default async function Settings() {
               rt={<SelectSave label="Retention" value={String(S.retention_days)} options={["30", "60", "90", "180"].map((d) => [d, `${d} days`])} action={async (x) => { "use server"; return A.updateSettings({ retention_days: Number(x) }); }} />} />
             <Row t="Largest file students can upload" chev={false}
               rt={<SelectSave label="Max upload" value={String(S.max_upload_mb)} options={["10", "20", "50"].map((d) => [d, `${d} MB`])} action={async (x) => { "use server"; return A.updateSettings({ max_upload_mb: Number(x) }); }} />} />
+            <Row t="Count a student present after" s="Share of the class they were in the Zoom meeting" chev={false}
+              rt={<SelectSave label="Attendance threshold" value={String(S.attendance_min_pct ?? 50)} options={["25", "50", "60", "75", "90"].map((d) => [d, `${d}%`])} action={async (x) => { "use server"; return A.setAttendanceThreshold(Number(x)); }} />} />
             <Row t="Instructor approves grades before students see them" s="Always on in this version" chev={false} />
           </List>
         </>

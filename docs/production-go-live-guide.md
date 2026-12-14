@@ -90,6 +90,7 @@ flowchart TD
   H --> I["Step 9<br/>First admin, domains,<br/>smoke test"]
   I --> J["Step 10<br/>Publish Google consent screen"]
   J --> K["Step 11<br/>Launch and monitor"]
+  I --> Z["Step 10A (optional)<br/>Zoom app for attendance"]
 ```
 
 | Step | Owner | Needs | Typical time |
@@ -104,6 +105,7 @@ flowchart TD
 | 8. Vercel deploy | Developer | Steps 4, 6 and 7 | 30 minutes |
 | 9. First admin and smoke test | Developer and first admin | Step 8 | 30 minutes |
 | 10. Publish consent screen | SMATech | Step 9 | 5 minutes |
+| 10A. Zoom attendance (optional) | SMATech Zoom owner and developer | Step 8, a paid Zoom account | 30 minutes |
 | 11. Launch | Everyone | Step 10 | Ongoing |
 
 ## 3. Step 1: SMATech owner account and address
@@ -178,7 +180,7 @@ All database setup is in one file, `supabase/setup-new-project.sql`, generated f
 
 | Run order | File | When | What it does |
 |---|---|---|---|
-| 1 | `supabase/setup-new-project.sql` | Now, on the empty project | Migrations 0001 to 0006 (tables, row-level security, helper and guarded functions, sign-up trigger, storage buckets and policies, account-deletion rules, the "new" counts on course sections, the weekly class schedule), then the four course domains |
+| 1 | `supabase/setup-new-project.sql` | Now, on the empty project | Migrations 0001 to 0007 (tables, row-level security, helper and guarded functions, sign-up trigger, storage buckets and policies, account-deletion rules, the "new" counts on course sections, the weekly class schedule, attendance), then the four course domains |
 | 2 | `supabase/set-first-admin.sql` | Step 9, after the first administrator signs in once | Makes `<smatech-admin-email>` an administrator and shows the result |
 
 1. Open **SQL Editor** in `smelearn-prod` and click **New query**.
@@ -301,6 +303,9 @@ In Vercel, **Project → Settings → Environment Variables.** Add each variable
 | `RESEND_API_KEY` | Key from Step 7 | Yes |
 | `EMAIL_FROM` | `SMELearn <noreply@<domain>>` | No |
 | `CRON_SECRET` | A new random string of at least 32 characters (for example from `openssl rand -hex 32`) | Yes |
+| `ZOOM_ACCOUNT_ID` | From the Zoom app (section 12A) | Yes |
+| `ZOOM_CLIENT_ID` | From the Zoom app (section 12A) | Yes |
+| `ZOOM_CLIENT_SECRET` | From the Zoom app (section 12A) | Yes |
 
 Do **not** set `SMELEARN_DATA` in production. If it is set to `mock`, the site runs on demonstration data.
 
@@ -320,7 +325,7 @@ For **Preview** builds, use the staging project's values, or leave preview varia
 
 ### 10.4 Scheduled job
 
-1. `vercel.json` already defines the daily job: path `/api/cron/daily`, schedule `0 12 * * *` (12:00 UTC).
+1. `vercel.json` already defines two jobs: `/api/cron/daily` at `0 12 * * *` (12:00 UTC) and `/api/cron/attendance` at `15 * * * *` (every hour, for Zoom attendance). The hourly job needs Vercel Pro; the Hobby plan allows daily jobs only.
 2. Vercel sends `CRON_SECRET` automatically as `Authorization: Bearer <CRON_SECRET>`.
 3. **Project → Settings → Cron Jobs:** confirm the job is listed and enabled. Use **Run** once to test; the response should be `{"ok":true,...}`.
 
@@ -362,6 +367,58 @@ While the consent screen is in **Testing**, only listed test users can sign in, 
 2. Click **Publish app** and confirm.
 3. Status changes to **In production**. Because SMELearn requests only name and email, Google does not require verification. If a logo was added in Branding, Google may ask for brand verification; until it is approved, the logo is not shown, but sign-in works.
 4. Test with a Google account that is not on the test-user list.
+
+## 12A. Step 10A: Zoom attendance (optional at launch)
+
+Attendance is read from Zoom after each class: who joined the course's meeting, for how long, matched to students by the email they signed in to Zoom with. Until this step is done, instructors can still mark attendance by hand and see who pressed **Join session**.
+
+### 12A.1 Zoom account
+
+1. Use one SMATech Zoom account for all classes, on a paid plan (Pro or higher). Reports are not available on the free plan.
+2. Each instructor hosts from a user on that account. Each course uses one recurring meeting, and its link is the course's **Zoom link** in the portal (Sessions tab). The link must contain the meeting number, such as `https://us06web.zoom.us/j/88120044171?pwd=...`; a personal link name (`zoom.us/my/name`) does not work for attendance.
+3. The account owner or an admin performs the next step, because it reads account-wide meeting reports.
+
+### 12A.2 Create the Server-to-Server OAuth app
+
+1. Sign in to **marketplace.zoom.us** as the SMATech Zoom account owner or admin.
+2. **Develop → Build App → Server-to-Server OAuth App → Create.** Name it `SMELearn attendance`.
+3. **App Credentials:** copy **Account ID**, **Client ID** and **Client Secret**. Keep them in the password manager; never paste them into chat, email or the repository.
+4. **Information:** fill in the short description, company name (SMATech) and developer contact `<smatech-admin-email>`.
+5. **Scopes → Add Scopes**, and add:
+   - `meeting:read:list_past_instances:admin` (the dates a recurring meeting was held)
+   - `meeting:read:list_past_participants:admin` (who joined each one)
+   - `report:read:list_meeting_participants:admin` (join and leave times and durations), if Zoom offers it for the account. If it is not listed, skip it: the portal falls back to the past-participants list.
+6. **Activation → Activate your app.** The app is private to the SMATech account; it is not published to the Marketplace.
+
+### 12A.3 Add the keys to the portal
+
+1. **Vercel → Project → Settings → Environment Variables (Production):** add `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` as **Sensitive**.
+2. Redeploy. **Settings** in the portal (as admin) now shows Zoom as **Connected**.
+3. For local testing, the same three lines go in `.env.local` (never committed).
+
+### 12A.4 Make matching reliable
+
+Zoom tells the portal each participant's email only when they joined signed in to Zoom. In the meeting's settings on zoom.us, for each course meeting:
+
+1. Turn on **Require authentication to join: Sign in to Zoom**. Students then always join signed in.
+2. Or turn on **Registration** (Required). Students register with their portal email.
+3. Tell students to sign in to Zoom with the same Google account they use for the portal. The Join session sheet already says this.
+
+Anyone Zoom cannot match by email is matched by full name when exactly one student has that name; everyone else appears under **In Zoom but not matched** for the instructor.
+
+### 12A.5 How attendance works once connected
+
+1. Every hour, `/api/cron/attendance` reads classes that ended 30 minutes to three days ago and have not been synced.
+2. For each class it finds the meeting occurrence that started closest to the class time, reads its participants (all pages, retrying politely if Zoom rate-limits), combines repeated joins and second devices, and saves minutes and present or absent for every enrolled student.
+3. **Present** means in the meeting for at least the share of the class set in **Settings → Policies → Count a student present after** (50% by default).
+4. Instructors open **Sessions → Attendance by class → a class** to see each student, press **Sync from Zoom** to run it at once, and mark anyone present or absent. A mark made by hand is never changed by a later sync.
+5. Students see **Your attendance** on the course's Sessions tab.
+
+### 12A.6 Check it
+
+1. Hold a short test class on a course meeting with one student account signed in to Zoom.
+2. 30 minutes after the end, open the class under **Attendance by class** and press **Sync from Zoom**.
+3. The student shows **Present** with their minutes. Anyone else appears under **In Zoom but not matched**.
 
 ## 13. Step 11: Launch and monitor
 
@@ -412,7 +469,8 @@ The code reads every environment-specific value from environment variables. No s
 | 5 | `RESEND_API_KEY` | `src/lib/email.ts`, `src/app/(app)/settings/page.tsx` | Empty | Production Resend key | Resend → API Keys |
 | 6 | `EMAIL_FROM` | `src/lib/email.ts` | `SMELearn <onboarding@resend.dev>` (Resend's test sender) | `SMELearn <noreply@<domain>>` | Verified Resend domain |
 | 7 | `CRON_SECRET` | `src/app/api/cron/daily/route.ts` | Empty or any string | New random 32+ character string | Generated |
-| 8 | `SMELEARN_DATA` | `src/lib/data/index.ts`, `src/proxy.ts` | Unset, or `mock` for demonstration | Must be unset | Not applicable |
+| 8 | `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET` | `src/lib/zoom.ts` | Empty (attendance is marked by hand), or the SMATech Zoom app's values | The SMATech Zoom app's values | Zoom App Marketplace (section 12A); Vercel only |
+| 9 | `SMELEARN_DATA` | `src/lib/data/index.ts`, `src/proxy.ts` | Unset, or `mock` for demonstration | Must be unset | Not applicable |
 
 ### 15.2 Settings outside the code
 
@@ -477,7 +535,7 @@ gantt
 | Phase | Actions | Done when |
 |---|---|---|
 | A. Prepare | Steps 1 and 2. Collect approvals for purchases. Merge `smelearn-v1` into `main`. | SMATech owns the domain and the code is on `main` |
-| B. Provision | Steps 3 and 4. Create `smelearn-prod` (and optionally `smelearn-staging`), apply migrations 0001 to 0006, seed domains; create the Vercel team and import the repository. | Tables and buckets exist; Vercel project exists |
+| B. Provision | Steps 3 and 4. Create `smelearn-prod` (and optionally `smelearn-staging`), apply migrations 0001 to 0007, seed domains; create the Vercel team and import the repository. | Tables and buckets exist; Vercel project exists |
 | C. Connect | Steps 5, 6 and 7. Google OAuth client and consent screen; Supabase Google provider and URLs; Resend domain and key. | Resend domain verified; Google provider saved |
 | D. Deploy | Step 8. Set environment variables, deploy, attach `<app-host>`, test the cron job. | `https://<app-host>` shows the sign-in page over HTTPS |
 | E. Verify | Step 9. First administrator, `npm run test:live` against production, manual role walkthrough. | All checks pass; emails arrive in the inbox |
@@ -504,5 +562,10 @@ gantt
 | Emails land in spam | SPF, DKIM or DMARC missing | Verify all Resend records; add DMARC |
 | Site shows "Demo data" | `SMELEARN_DATA=mock` set or Supabase URL missing | Remove the variable; set the Supabase values; redeploy |
 | Cron job returns 401 | `CRON_SECRET` missing in Vercel | Add it and redeploy |
+| "Zoom isn’t connected yet" on Sync from Zoom | Zoom variables missing | Add the three `ZOOM_` variables (section 12A) and redeploy |
+| "Zoom refused the app’s keys" | Wrong account ID, client ID or secret, or the app is not activated | Copy the values again from the Zoom app's App Credentials page; activate the app |
+| Sync says "Zoom has no record of this class yet" | Zoom's report is not ready, the class was held on another meeting, or the course link points at a different meeting | Wait 30 minutes; check the course's Zoom link is the meeting that was used |
+| Students show absent although they attended | They joined signed out or with another email, or as a guest | Check "In Zoom but not matched" and mark them present; ask students to sign in to Zoom with their portal email; turn on registration or authentication (section 12A.4) |
+| Error 4711 or "does not contain scopes" | A scope is missing | Add the scopes in section 12A.2, then re-activate the app |
 | Domain shows "Invalid Configuration" in Vercel | DNS record missing, wrong, or proxied by Cloudflare | Copy the record Vercel shows; set Cloudflare to DNS only; wait for propagation |
 | Uploads fail with a storage error | Migrations 0003 not applied | Run `0003_storage.sql` and confirm the buckets exist |

@@ -26,7 +26,7 @@ In Supabase, open **SQL Editor**.
   It removes the old tables, creates the SMELearn ones and keeps everyone who has signed in.
   It runs in one transaction.
 - **New, empty project (production):** paste `supabase/setup-new-project.sql` and run it. It contains
-  migrations 0001 to 0006 and the course domains, in one transaction.
+  migrations 0001 to 0007 and the course domains, in one transaction.
 
 Step 1 also creates the private storage buckets `submissions`, `course-files` and `exports`.
 
@@ -78,6 +78,7 @@ npm run dev          # http://localhost:3100
 
 ```bash
 npm run test:db      # migrations and every flow in a local Postgres (no Supabase needed)
+npm run test:zoom    # Zoom attendance client and matching, with Zoom faked (no keys needed)
 npm run test:live    # invite, enrollment, upload, grading against the live project; cleans up after itself
 ```
 

@@ -13,9 +13,10 @@
 
 ### Changes from version 1.0
 
-- Twenty-one tables instead of eighteen: `course_graders`, `app_settings` and `section_seen` were added (section 5).
+- Twenty-two tables instead of eighteen: `course_graders`, `app_settings` and `section_seen` were added (section 5).
 - Announcements are shown only in the portal and are no longer emailed (section 10).
 - Red counts on course sections show what is new or waiting (section 7).
+- Attendance is read from Zoom after each class and matched to students by email, with manual override (migration 0007).
 - Courses have a weekly class schedule that creates every session automatically; instructors cancel one date or a range; students get a Join session card and a Needs your attention list on Home (section 7).
 - The course "Files" tab is named "Course content"; submitted files have download buttons for students and staff (section 7).
 - Account deletion was added for administrators and for every user (section 8).
@@ -76,7 +77,7 @@ The administrative client is the one place where a bug could leak data, which is
 
 ## 5. Data model
 
-Twenty-one tables in migrations 0001 to 0006, named in the prototype's terms (course, instructor, grader, domain).
+Twenty-two tables in migrations 0001 to 0007, named in the prototype's terms (course, instructor, grader, domain).
 
 ### People and access
 
@@ -86,6 +87,7 @@ Twenty-one tables in migrations 0001 to 0006, named in the prototype's terms (co
 | `private.contacts` | `user_id`, `email`, `phone` | In a schema the public API cannot reach. Readable by the owner through `my_contact()`, by administrators for staff through `admin_staff_contacts()`, and by server jobs. |
 | `staff_invites` | `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `used_at`, `revoked_at` | One live invitation per email. Only a hash of the token is stored. |
 | `audit_log` | `actor_id`, `action`, `kind`, `summary`, `detail`, `at` | Written by the guarded functions for role, status, enrollment, grade, course, settings and deletion changes. |
+| `attendance` | `session_id`, `student_id`, `status` (present, absent or empty), `minutes`, `first_join`, `clicked_at`, `source` (zoom, manual, click) | **New** (migration 0007). Students read their own rows; the course's instructor reads the class. Written only by functions. |
 | `section_seen` | `user_id`, `course_id`, `section`, `seen_at` | **New** (migration 0005). When each person last opened a course section; drives the student "new" counts. Readable only by its owner. |
 | `app_settings` | `retention_days`, `max_upload_mb`, `require_approval` | **New.** One row. Read by `close_course` and `begin_submission`; edited by administrators through `update_settings`. `require_approval` is reserved for Phase 2. |
 
@@ -171,6 +173,7 @@ Every table has row-level security enabled. Each rule is written once as a helpe
 | Announcements and messages | `post_announcement`, `delete_announcement`, `message_student` | Course instructor | Announcements are not emailed; messages are emailed with no reply-to |
 | Weekly class schedule | `set_course_schedule` (a trigger runs `private.sync_sessions` when the schedule or dates change) | Course instructor | Course not closed; at least one day; 15 to 300 minutes |
 | Cancel or restore classes | `cancel_sessions` (one date or a range, optional note) | Course instructor | Range at most a year |
+| Attendance | `record_join` (student pressed Join), `set_attendance` (manual mark), `set_attendance_threshold` (admin); `attendance_roster` and `apply_attendance` are service-role only and used by the Zoom sync | Student enrolled; course instructor; administrator | A manual mark is never overwritten by a sync |
 | Clear "new" counts | `mark_seen` | Anyone who can see the course content | Records only the caller's own time |
 | Course grader roster | `add_course_grader`, `remove_course_grader` | Course instructor | Email must belong to an existing grader account |
 | Create or edit an assignment | `upsert_assignment`, `set_assignment_graders` | Course instructor | Graders hold the grader role |
@@ -307,6 +310,7 @@ The sender in `lib/email.ts` claims queued rows, renders the template, calls Res
 | Job | Frequency | Runs on |
 |---|---|---|
 | `/api/cron/daily`: send waiting emails, expiry reminders, delete expired files, clear abandoned uploads | Daily | Vercel Cron |
+| `/api/cron/attendance`: read Zoom attendance for classes that ended 30 minutes to 3 days ago | Hourly (Vercel Pro) | Vercel Cron |
 
 The route requires the `CRON_SECRET` header.
 
@@ -337,7 +341,7 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 ### Applying the database
 
 - **The project that held the earlier LMS schema:** run `supabase/apply-to-existing-project.sql` once in the SQL Editor. It runs in one transaction, removes the earlier tables, creates the SMELearn schema, keeps existing sign-ins, restores the administrator and removes demonstration accounts.
-- **A new project (production):** run `supabase/setup-new-project.sql` once. It contains migrations 0001 to 0006 and the domain seed in one transaction. After the first administrator signs in, run `supabase/set-first-admin.sql` with their email.
+- **A new project (production):** run `supabase/setup-new-project.sql` once. It contains migrations 0001 to 0007 and the domain seed in one transaction. After the first administrator signs in, run `supabase/set-first-admin.sql` with their email.
 - Both one-paste scripts are generated from the numbered migrations by `node supabase/tests/build-apply.mjs`; they are not edited by hand.
 
 ### How a change reaches production
@@ -364,8 +368,9 @@ Locally these live in `.env.local`, which is excluded from version control. Goog
 
 | Suite | Command | Coverage | Result (14 December 2026) |
 |---|---|---|---|
-| Database flow test | `npm run test:db` | Applies all migrations to an in-process Postgres and exercises every rule as each role: invitations, privacy, enrollment and seats, uploads and storage paths, executables, holds, grading and approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion. Also tests the upgrade script against the earlier schema. | 86 checks passed; upgrade passed |
+| Database flow test | `npm run test:db` | Applies all migrations to an in-process Postgres and exercises every rule as each role: invitations, privacy, enrollment and seats, uploads and storage paths, executables, holds, grading and approval, audit, resubmission, deactivation, course closing, outbox permissions, account deletion. Also tests the upgrade script against the earlier schema. | 100 checks passed; upgrade passed |
 | Live smoke test | `npm run test:live` | Runs against the configured Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion. Removes everything it creates. | 27 checks passed |
+| Zoom client test | `npm run test:zoom` | Zoom faked: tokens, occurrences, pagination, rate limits, report fallback, matching and minutes | 21 checks passed |
 | Upload test files | `test-files/README.md` | Six valid and eight invalid files for manual testing through the interface | Each file behaves as documented |
 
 The database flow test is the most valuable suite in the project, because a data leak is the most serious defect the portal can have. It should run on every pull request.
@@ -376,9 +381,10 @@ The database flow test is the most valuable suite in the project, because a data
 
 | Area | Status |
 |---|---|
-| Schema, row-level security, guarded functions, storage buckets and policies | Done (migrations 0001 to 0006) |
+| Schema, row-level security, guarded functions, storage buckets and policies | Done (migrations 0001 to 0007) |
 | Red "new" counts on course sections and the sidebar | Done |
 | Weekly class schedule, cancelling dates, student Join card and attention list on Home | Done |
+| Attendance from Zoom with manual override; Join presses recorded | Done (needs the SMATech Zoom app keys to read from Zoom) |
 | Download buttons for submitted files (student, grader, instructor) | Done |
 | Google sign-in, onboarding, deactivation | Done |
 | Staff invitations by administrators; course grader roster | Done |

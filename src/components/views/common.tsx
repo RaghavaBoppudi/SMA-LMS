@@ -1,13 +1,13 @@
 // Shared pieces used by several screens.
 import { createCourse, messageStudent } from "@/lib/actions";
 import { domains } from "@/lib/queries";
-import { InfoSheet, SessionWhen, SheetForm } from "@/components/client";
+import { InfoSheet, SessionWhen, SheetForm, ZoomLink } from "@/components/client";
 import { Fl, I } from "@/components/ui";
 import { firstName, fmtDay, fmtTime, fmtWhen, startsLabel, tzLabel, WEEKDAYS } from "@/lib/format";
 import type { Session } from "@/lib/data/types";
 
 /** Join / Start session: a sheet explaining Zoom sign-in, with the meeting link. */
-export function JoinButton({ zoom, topic, student, email, cls = "p l" }: { zoom: string; topic: string; student: boolean; email?: string; cls?: string }) {
+export function JoinButton({ zoom, topic, student, email, cls = "p l", sessionId }: { zoom: string; topic: string; student: boolean; email?: string; cls?: string; sessionId?: string }) {
   return (
     <InfoSheet trigger={{ label: student ? "Join session" : "Start session", cls, icon: "videocam_fill" }} title={student ? "Join session" : "Start session"}>
       <div style={{ textAlign: "center", padding: "6px 0 4px" }}>
@@ -16,7 +16,7 @@ export function JoinButton({ zoom, topic, student, email, cls = "p l" }: { zoom:
         <p style={{ color: "var(--ink2)", margin: "6px 0 18px" }}>
           {student ? <>This meeting only admits signed-in Zoom users. Sign in to Zoom as <b style={{ color: "var(--ink)" }}>{email}</b> before joining.</> : "You’ll open the meeting as host. Students can join from 15 minutes before the start."}
         </p>
-        <a className="btn p l w" href={zoom} target="_blank" rel="noopener">{student ? "Open Zoom" : "Open Zoom as host"}</a>
+        <ZoomLink href={zoom} label={student ? "Open Zoom" : "Open Zoom as host"} sessionId={student ? sessionId : undefined} />
         <p className="note" style={{ textAlign: "center" }}>Opens in a new tab.</p>
       </div>
     </InfoSheet>
@@ -52,7 +52,7 @@ export function SessionCard({ session: s, course, tz, student, email, showCourse
         <p>{showCourse ? `${course.name} · ` : ""}{label === "Today" || label === "Tomorrow" || label?.startsWith("Starting") || label === "Live now" ? when : student ? fmtWhen(s.starts_at, tz) : `${fmtDay(s.starts_at, "Asia/Kolkata")} · ${when}`}</p>
       </div>
       <div className="actions">
-        {course.zoom_url ? <JoinButton zoom={course.zoom_url} topic={s.topic} student={student} email={email} /> : <span className="note" style={{ margin: 0 }}>The Zoom link hasn’t been posted yet.</span>}
+        {course.zoom_url ? <JoinButton zoom={course.zoom_url} topic={s.topic} student={student} email={email} sessionId={s.id} /> : <span className="note" style={{ margin: 0 }}>The Zoom link hasn’t been posted yet.</span>}
       </div>
     </div>
   );

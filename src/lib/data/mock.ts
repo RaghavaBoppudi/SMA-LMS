@@ -17,6 +17,7 @@ const g = globalThis as unknown as { __smelearnMock?: Store };
 export function store(): Store {
   if (!g.__smelearnMock) g.__smelearnMock = fresh();
   g.__smelearnMock.section_seen ??= []; // stores made before this table existed
+  g.__smelearnMock.attendance ??= [];
   return g.__smelearnMock;
 }
 function fresh(): Store {
@@ -38,7 +39,7 @@ function syncSessions(S: Store, courseId: string) {
   const future = (iso: string) => Date.parse(iso) > Date.now();
   S.sessions = S.sessions.filter((s) => !(s.course_id === courseId && s.from_schedule && future(s.starts_at) && !plan.includes(s.starts_at)));
   for (const p of plan) if (future(p) && !S.sessions.some((s) => s.course_id === courseId && s.starts_at === p))
-    S.sessions.push({ id: randomUUID(), course_id: courseId, starts_at: p, topic: "Live class", duration_min: x.meet_duration_min, status: "scheduled", from_schedule: true, note: null, created_at: now(), updated_at: now() });
+    S.sessions.push({ id: randomUUID(), course_id: courseId, starts_at: p, topic: "Live class", duration_min: x.meet_duration_min, status: "scheduled", from_schedule: true, note: null, created_at: now(), updated_at: now(), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
   for (const s of S.sessions) if (s.course_id === courseId && s.from_schedule && future(s.starts_at) && s.duration_min !== x.meet_duration_min) Object.assign(s, { duration_min: x.meet_duration_min, updated_at: now() });
 }
 
@@ -108,6 +109,7 @@ const POLICY: { [K in TableName]: (c: Ctx, row: Tables[K]) => boolean } = {
   audit_log: (c) => c.isAdmin,
   app_settings: (c) => c.active,
   section_seen: (c, x) => c.active && x.user_id === c.uid,
+  attendance: (c, x) => (c.active && x.student_id === c.uid) || c.teaches(c.S.sessions.find((s) => s.id === x.session_id)?.course_id ?? ""),
 };
 
 function matches<R>(row: R, where?: Where<R>) {
@@ -259,7 +261,7 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
       return s!.id;
     }
     const id = randomUUID();
-    c.S.sessions.push({ id, course_id: a.course_id, starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? 90, status: "scheduled", from_schedule: false, note: null, created_at: now(), updated_at: now() });
+    c.S.sessions.push({ id, course_id: a.course_id, starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? 90, status: "scheduled", from_schedule: false, note: null, created_at: now(), updated_at: now(), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
     return id;
   },
   set_session_status(c, a) {
@@ -548,6 +550,52 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     audit(c, "roles", "users.delete", self ? `${p!.full_name} deleted their account` : `${nameOf(c, c.uid)} deleted ${p!.full_name}’s account`, p!.role[0].toUpperCase() + p!.role.slice(1));
     return { paths, name: p!.full_name };
   },
+  record_join(c, a) {
+    const s = c.S.sessions.find((x) => x.id === a.session_id);
+    need(s && c.enrolled(s.course_id));
+    if (s!.status !== "scheduled") return;
+    const row = c.S.attendance.find((x) => x.session_id === a.session_id && x.student_id === c.uid);
+    if (row) row.clicked_at ??= now();
+    else c.S.attendance.push({ session_id: a.session_id, student_id: c.uid!, status: null, minutes: 0, first_join: null, clicked_at: now(), source: "click", updated_at: now() });
+  },
+  set_attendance(c, a) {
+    const s = c.S.sessions.find((x) => x.id === a.session_id);
+    need(s && c.teaches(s.course_id));
+    need(c.S.enrollments.some((e) => e.course_id === s!.course_id && e.student_id === a.student_id && e.status === "approved"), "That student isn’t in this course.");
+    const row = c.S.attendance.find((x) => x.session_id === a.session_id && x.student_id === a.student_id);
+    if (row) Object.assign(row, { status: a.status, source: "manual", updated_at: now() });
+    else c.S.attendance.push({ session_id: a.session_id, student_id: a.student_id, status: a.status, minutes: 0, first_join: null, clicked_at: null, source: "manual", updated_at: now() });
+  },
+  set_attendance_threshold(c, a) {
+    need(c.isAdmin);
+    need([25, 50, 60, 75, 90].includes(a.pct), "Pick one of the listed values");
+    c.S.app_settings[0].attendance_min_pct = a.pct;
+    audit(c, "courses", "settings.update", `${nameOf(c, c.uid)} changed portal settings`, `Attendance threshold ${a.pct}%`);
+  },
+  // In the demo the instructor runs these (the server runs them in production).
+  attendance_roster(c, a) {
+    const s = c.S.sessions.find((x) => x.id === a.session_id);
+    need(s && c.teaches(s.course_id));
+    return c.S.enrollments.filter((e) => e.course_id === s!.course_id && e.status === "approved").map((e) => ({
+      student_id: e.student_id, full_name: c.S.profiles.find((p) => p.id === e.student_id)?.full_name ?? "", email: c.S.contacts.find((x) => x.user_id === e.student_id)?.email ?? "",
+    }));
+  },
+  apply_attendance(c, a) {
+    const s = c.S.sessions.find((x) => x.id === a.session_id);
+    need(s && c.teaches(s.course_id));
+    const needMin = Math.ceil((s!.duration_min * c.S.app_settings[0].attendance_min_pct) / 100);
+    let n = 0;
+    for (const e of c.S.enrollments.filter((x) => x.course_id === s!.course_id && x.status === "approved")) {
+      const r = a.rows.find((x) => x.student_id === e.student_id);
+      const minutes = r?.minutes ?? 0, status = minutes >= needMin ? "present" : "absent";
+      const row = c.S.attendance.find((x) => x.session_id === s!.id && x.student_id === e.student_id);
+      if (row) Object.assign(row, { minutes, first_join: r?.first_join ?? null, updated_at: now(), ...(row.source === "manual" ? {} : { status, source: "zoom" }) });
+      else c.S.attendance.push({ session_id: s!.id, student_id: e.student_id, status, minutes, first_join: r?.first_join ?? null, clicked_at: null, source: "zoom", updated_at: now() });
+      n++;
+    }
+    Object.assign(s!, { attendance_synced_at: now(), zoom_instance: a.instance, zoom_unmatched: a.unmatched });
+    return n;
+  },
   mark_seen(c, a) {
     need(c.canSeeCourseContent(a.course_id));
     for (const section of a.sections) {
@@ -614,6 +662,7 @@ export function mockDeleteUser(id: string) {
   for (const l of S.audit_log) if (l.actor_id === id) l.actor_id = null;
   S.contacts = S.contacts.filter((c) => c.user_id !== id);
   S.section_seen = S.section_seen.filter((x) => x.user_id !== id);
+  S.attendance = S.attendance.filter((x) => x.student_id !== id);
   S.profiles = S.profiles.filter((p) => p.id !== id);
 }
 

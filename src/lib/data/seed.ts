@@ -52,7 +52,7 @@ export function buildSeed(now = new Date()): Seed {
     profiles: [], contacts: [], staff_invites: [], domains: [], courses: [], course_graders: [],
     enrollments: [], sessions: [], course_files: [], announcements: [], assignments: [],
     rubric_criteria: [], assignment_graders: [], submissions: [], submission_files: [], grades: [],
-    grading_holds: [], audit_log: [], app_settings: [], section_seen: [], inviteTokens: {}, blobs: {},
+    grading_holds: [], audit_log: [], app_settings: [], section_seen: [], attendance: [], inviteTokens: {}, blobs: {},
   };
 
   // ---- people ----
@@ -115,7 +115,7 @@ export function buildSeed(now = new Date()): Seed {
   for (let wk = 0; wk < 8; wk++) for (let d = 0; d < 5; d++) {
     const i = wk * 5 + d;
     const starts = at(ml7Start, wk * 7 + d, "16:00");
-    s.sessions.push({ id: `s-${++sn}`, course_id: ml7, starts_at: iso(starts), duration_min: 90, topic: topics[i], status: topics[i] === "Holiday" ? "cancelled" : "scheduled", from_schedule: true, note: topics[i] === "Holiday" ? "Public holiday" : null, created_at: ago(40 * DAY), updated_at: ago(40 * DAY) });
+    s.sessions.push({ id: `s-${++sn}`, course_id: ml7, starts_at: iso(starts), duration_min: 90, topic: topics[i], status: topics[i] === "Holiday" ? "cancelled" : "scheduled", from_schedule: true, note: topics[i] === "Holiday" ? "Public holiday" : null, created_at: ago(40 * DAY), updated_at: ago(40 * DAY), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
   }
 
   // ---- course files: notes in Storage, recordings as links ----
@@ -188,7 +188,20 @@ export function buildSeed(now = new Date()): Seed {
   audit(DAY + 60_000, "grades", "grades.change", "Priya Raman changed Kevin Nguyen’s grade 58 → 62", "Week 2: NumPy basics");
   audit(3 * DAY, "enrollments", "enrollments.approve", "Priya Raman approved 2 students", "AI/ML Batch 7");
 
-  s.app_settings.push({ id: 1, retention_days: 90, max_upload_mb: 20, require_approval: true });
+  s.app_settings.push({ id: 1, retention_days: 90, max_upload_mb: 20, require_approval: true, attendance_min_pct: 50 });
+
+  // ---- attendance for ml7's past classes (as if synced from Zoom) ----
+  const ml7Students = s.enrollments.filter((e) => e.course_id === ml7 && e.status === "approved").map((e) => e.student_id);
+  for (const ses of s.sessions.filter((x) => x.course_id === ml7 && x.status === "scheduled" && Date.parse(x.starts_at) + 120 * 60_000 < now.getTime()).slice(-10)) {
+    ses.attendance_synced_at = iso(new Date(Date.parse(ses.starts_at) + 2 * 3600_000));
+    ses.zoom_instance = "demo-" + ses.id;
+    ml7Students.forEach((sid, i) => {
+      const n = (i * 7 + Number(ses.id.slice(2)) * 3) % 10; // a stable spread
+      const minutes = n === 0 ? 0 : n === 1 ? 25 : 70 + (n % 4) * 5;
+      s.attendance.push({ session_id: ses.id, student_id: sid, status: minutes >= 45 ? "present" : "absent", minutes, first_join: minutes ? iso(new Date(Date.parse(ses.starts_at) + n * 60_000)) : null, clicked_at: minutes ? iso(new Date(Date.parse(ses.starts_at) + n * 60_000 - 30_000)) : null, source: "zoom", updated_at: ses.attendance_synced_at! });
+    });
+    ses.zoom_unmatched = Number(ses.id.slice(2)) % 3 === 0 ? [{ name: "iPhone (2)", email: null, minutes: 64 }] : [];
+  }
   return s;
 }
 

@@ -195,6 +195,51 @@ export async function setSessionStatus(id: string, status: "scheduled" | "cancel
   });
 }
 
+// ---------------- attendance ----------------
+/** A student pressed Join session: kept as a fallback attendance signal. Never blocks joining. */
+export async function recordJoin(sessionId: string) {
+  try { await (await getDb()).rpc("record_join", { session_id: sessionId }); } catch (e) { if (!(e instanceof DbError)) console.error("recordJoin", e); }
+}
+export async function setAttendance(sessionId: string, studentId: string, status: "present" | "absent") {
+  return run(async () => {
+    await (await getDb()).rpc("set_attendance", { session_id: sessionId, student_id: studentId, status });
+    return status === "present" ? "Marked present" : "Marked absent";
+  });
+}
+export async function setAttendanceThreshold(pct: number) {
+  return run(async () => {
+    await (await getDb()).rpc("set_attendance_threshold", { pct });
+    return `Students now count as present after ${pct}% of a class.`;
+  });
+}
+/** Pull this class's participants from Zoom now (also done automatically after each class). */
+export async function syncAttendance(sessionId: string) {
+  return run(async () => {
+    const v = await getViewer();
+    const db = await getDb();
+    const [s] = await db.select("sessions", { id: sessionId });
+    const [c] = s ? await db.select("courses", { id: s.course_id }) : [];
+    if (!v || !s || !c || !(c.instructor_id === v.id || v.role === "admin")) fail("You don’t have permission to do that.");
+    const { syncSession, liveDeps } = await import("./attendance");
+    const { ZoomError } = await import("./zoom");
+    try {
+      if (isMock()) {
+        const { demoParticipants } = await import("./data/demo-zoom");
+        return await syncSession(sessionId, {
+          session: async () => ({ ...s, zoom_url: c.zoom_url }),
+          roster: (id) => db.rpc("attendance_roster", { session_id: id }),
+          apply: (id, rows, unmatched, instance) => db.rpc("apply_attendance", { session_id: id, rows, unmatched, instance }),
+          participants: async (_m, startsAt) => demoParticipants(await db.rpc("attendance_roster", { session_id: sessionId }), startsAt, s.duration_min),
+        });
+      }
+      return await syncSession(sessionId, await liveDeps());
+    } catch (e) {
+      if (e instanceof ZoomError) fail(e.message);
+      throw e;
+    }
+  });
+}
+
 // ---------------- course files ----------------
 export async function beginCourseFile(courseId: string, file: UploadIntent): Promise<Result> {
   return run(async () => {

@@ -309,6 +309,54 @@ export async function lastSeen(v: Viewer, courseId: string, section: SeenSection
   return rows[0]?.seen_at as string | undefined;
 }
 
+// ---------------- attendance ----------------
+const ended = (s: { starts_at: string; duration_min: number }) => Date.parse(s.starts_at) + s.duration_min * 60_000 <= Date.now();
+
+/** Staff: past classes with their attendance, and each student's totals. */
+export async function courseAttendance(courseId: string) {
+  const db = await getDb();
+  const [sessions, ens] = await Promise.all([db.select("sessions", { course_id: courseId, status: "scheduled" }), db.select("enrollments", { course_id: courseId, status: "approved" })]);
+  const past = sessions.filter(ended).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const rows = past.length ? await db.select("attendance", { session_id: past.map((s) => s.id) }) : [];
+  const nm = await names(db, ens.map((e) => e.student_id));
+  const synced = past.filter((s) => s.attendance_synced_at || rows.some((r) => r.session_id === s.id && r.status));
+  const students = ens.map((e) => {
+    const mine = rows.filter((r) => r.student_id === e.student_id && r.status);
+    const present = mine.filter((r) => r.status === "present").length;
+    return { id: e.student_id, name: nm.get(e.student_id) ?? "", present, counted: synced.length };
+  }).sort((a, b) => a.present - b.present || a.name.localeCompare(b.name));
+  return {
+    past: past.map((s) => {
+      const rs = rows.filter((r) => r.session_id === s.id);
+      return { session: s, present: rs.filter((r) => r.status === "present").length, marked: rs.filter((r) => r.status).length, clicked: rs.filter((r) => r.clicked_at).length };
+    }),
+    students, enrolled: ens.length, syncedCount: synced.length,
+  };
+}
+
+/** Staff: one class, every enrolled student with their attendance row. */
+export async function sessionAttendance(sessionId: string) {
+  const db = await getDb();
+  const [s] = await db.select("sessions", { id: sessionId });
+  if (!s) return null;
+  const [ens, rows, settings] = await Promise.all([db.select("enrollments", { course_id: s.course_id, status: "approved" }), db.select("attendance", { session_id: sessionId }), getSettings()]);
+  const nm = await names(db, ens.map((e) => e.student_id));
+  return {
+    session: s, minPct: settings.attendance_min_pct,
+    students: ens.map((e) => ({ id: e.student_id, name: nm.get(e.student_id) ?? "", row: rows.find((r) => r.student_id === e.student_id) ?? null })).sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+/** Student: their own attendance in a course. */
+export async function myAttendance(v: Viewer, courseId: string) {
+  const db = await getDb();
+  const sessions = (await db.select("sessions", { course_id: courseId, status: "scheduled" })).filter(ended).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const rows = sessions.length ? await db.select("attendance", { session_id: sessions.map((s) => s.id), student_id: v.id }) : [];
+  const list = sessions.map((s) => ({ session: s, row: rows.find((r) => r.session_id === s.id) ?? null }));
+  const counted = list.filter((x) => x.row?.status || x.session.attendance_synced_at);
+  return { list, present: counted.filter((x) => x.row?.status === "present").length, counted: counted.length };
+}
+
 export async function courseSessions(id: string) {
   const db = await getDb();
   return (await db.select("sessions", { course_id: id })).sort((a, b) => a.starts_at.localeCompare(b.starts_at));

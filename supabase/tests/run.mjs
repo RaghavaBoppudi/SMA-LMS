@@ -177,6 +177,33 @@ await fails(rpc(inst, "cancel_sessions", { course_id: course, from: "2027-01-20"
 await rpc(stu, "mark_seen", { course_id: course, sections: ["sessions"] });
 ok((await as(stu, "select section from public.section_seen where section = 'sessions'")).length === 1, "students can mark Sessions as seen");
 
+console.log("Attendance");
+const outsider = await signUp("outsider@gmail.com", "Out Sider");
+const ses = (await db.query("insert into public.sessions (course_id, starts_at, duration_min, topic) values ($1, now() - interval '3 hours', 90, 'Past class') returning id", [course])).rows[0].id;
+const enrolledIds = (await db.query("select student_id from public.enrollments where course_id = $1 and status = 'approved'", [course])).rows.map((r) => r.student_id);
+await rpc(stu, "record_join", { session_id: ses });
+ok((await as(stu, "select clicked_at from public.attendance where session_id = $1", [ses]))[0]?.clicked_at, "pressing Join is recorded for the student");
+await fails(rpc(outsider, "record_join", { session_id: ses }), /permission/, "someone outside the course can't record a join");
+await fails(rpcRows(inst, "attendance_roster", { session_id: ses }), /permission denied/, "only the server can read the roster with emails");
+const rosterRows = await rpcRows("service", "attendance_roster", { session_id: ses });
+ok(rosterRows.length === enrolledIds.length && rosterRows.every((r) => r.email.includes("@")), "the server gets each enrolled student's sign-in email");
+await fails(rpc(inst, "apply_attendance", { session_id: ses, rows: "[]", unmatched: "[]", instance: "x" }), /permission denied/, "only the server can save a Zoom sync");
+const n = await rpc("service", "apply_attendance", { session_id: ses, rows: JSON.stringify([{ student_id: stu, minutes: 50, first_join: new Date().toISOString() }]), unmatched: JSON.stringify([{ name: "Guest", email: null, minutes: 30 }]), instance: "inst-1" });
+ok(n === enrolledIds.length, "a sync writes a row for every enrolled student");
+const att = Object.fromEntries((await db.query("select student_id, status, minutes, clicked_at from public.attendance where session_id = $1", [ses])).rows.map((r) => [r.student_id, r]));
+ok(att[stu].status === "present" && att[stu].minutes === 50 && att[stu].clicked_at, "50 of 90 minutes is present at the 50% threshold, and the Join press is kept");
+ok(enrolledIds.filter((x) => x !== stu).every((x) => att[x].status === "absent"), "students not in Zoom are absent");
+await rpc(inst, "set_attendance", { session_id: ses, student_id: stu, status: "absent" });
+await rpc("service", "apply_attendance", { session_id: ses, rows: JSON.stringify([{ student_id: stu, minutes: 80, first_join: null }]), unmatched: "[]", instance: "inst-1" });
+ok((await db.query("select status, source from public.attendance where session_id = $1 and student_id = $2", [ses, stu])).rows[0].status === "absent", "a sync never overrides the instructor's own mark");
+ok((await as(stu2, "select student_id from public.attendance")).every((r) => r.student_id === stu2), "students see only their own attendance");
+ok((await as(inst, "select * from public.attendance where session_id = $1", [ses])).length === enrolledIds.length, "the instructor sees the whole class");
+await fails(rpc(stu, "set_attendance", { session_id: ses, student_id: stu, status: "present" }), /permission/, "students can't mark attendance");
+await fails(rpc(inst, "set_attendance_threshold", { pct: 75 }), /permission/, "only admins change the threshold");
+await rpc(admin, "set_attendance_threshold", { pct: 75 });
+ok((await db.query("select attendance_min_pct from public.app_settings")).rows[0].attendance_min_pct === 75, "admins can change the threshold");
+await rpc(admin, "set_attendance_threshold", { pct: 50 });
+
 console.log("Resubmission, deactivation, closing");
 const b2 = await rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "v2.py", size: 50, type: "text/x-python" }] });
 ok(b2.version === 2, "a resubmission gets version 2");
@@ -198,7 +225,6 @@ ok((await as(stu, "select title from public.announcements where course_id = $1 a
 await rpc(stu, "mark_seen", { course_id: course, sections: ["announcements", "grades"] });
 ok((await as(stu, "select section from public.section_seen where section in ('announcements', 'grades')")).length === 2, "a student records which sections they've seen");
 ok((await as(inst, "select * from public.section_seen")).length === 0, "nobody else can read another person's seen times");
-const outsider = await signUp("outsider@gmail.com", "Out Sider");
 await fails(rpc(outsider, "mark_seen", { course_id: course, sections: ["grades"] }), /permission/, "can't mark a course you're not in");
 
 console.log("Email outbox");

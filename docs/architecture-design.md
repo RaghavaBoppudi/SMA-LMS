@@ -15,9 +15,10 @@
 
 | Area | Change |
 |---|---|
-| Data model | Twenty-one tables instead of eighteen. Added `course_graders` (a course's grader roster), `app_settings` (organization-wide settings) and `section_seen` (for "new" counts). |
+| Data model | Twenty-two tables instead of eighteen. Added `course_graders` (a course's grader roster), `app_settings` (organization-wide settings) and `section_seen` (for "new" counts). |
 | Announcements | Shown only inside the portal; they are not emailed. |
 | Notifications | Red counts on course sections and in the sidebar show what is new or waiting (section 10). |
+| Attendance | Read from Zoom's participant report after each class, matched to students by email; instructors can override; Join presses kept as a fallback (section 10). |
 | Class schedule | A weekly schedule creates every class automatically; instructors cancel one date or a range; students get a Join card on Home (section 10). |
 | Course content | The course "Files" tab is named "Course content". |
 | Downloads | Students, graders and instructors can download each submitted file. |
@@ -124,7 +125,7 @@ The administrative client, which bypasses row-level security, is used only by th
 
 ## 7. Data model
 
-Twenty-one tables. The main chain is domain, course, assignment, then one submission per student, which has files and at most one grade. Two design choices carry most of the privacy: contact details live outside the public schema, and grades live apart from submissions.
+Twenty-two tables. The main chain is domain, course, assignment, then one submission per student, which has files and at most one grade. Two design choices carry most of the privacy: contact details live outside the public schema, and grades live apart from submissions.
 
 ```mermaid
 erDiagram
@@ -176,6 +177,7 @@ erDiagram
 | `email_outbox` | Emails waiting to send | `to_user_id`, `template`, `data`, `dedupe_key` (unique), `status`, `attempts` |
 | `audit_log` | Changes to roles, enrollments, grades, courses and accounts | `actor_id`, `action`, `kind`, `summary`, `at` |
 | `app_settings` | **New.** Organization-wide settings, a single row | `retention_days`, `max_upload_mb`, `require_approval` |
+| `attendance` | **New.** One row per student per class: present or absent, minutes in Zoom, first join, Join press, source (Zoom, manual, Join press) | `session_id`, `student_id`, `status`, `minutes`, `first_join`, `clicked_at`, `source` |
 | `section_seen` | **New.** When each person last opened a course section, for "new" counts | `user_id`, `course_id`, `section`, `seen_at` |
 
 **Why `course_graders` was added.** Version 1.0 attached graders only to individual assignments, so a grader had no place on a course until an assignment existed. The roster lets an instructor attach graders when setting up the course and then choose among them for each assignment. Only accounts that already hold the grader role can be added.
@@ -436,6 +438,26 @@ flowchart LR
   E --> F
 ```
 
+### Attendance from Zoom
+
+```mermaid
+sequenceDiagram
+  participant J as Hourly job or Sync button
+  participant DB as Database
+  participant Z as Zoom API
+  J->>DB: classes ended 30 min to 3 days ago, not synced
+  J->>Z: token (Server-to-Server OAuth)
+  J->>Z: past instances of the course meeting
+  Z-->>J: occurrence nearest the class start
+  J->>Z: participants report (fallback: past participants)
+  Z-->>J: name, email, join, leave, duration
+  J->>J: match by email then name, merge rejoins
+  J->>DB: apply_attendance (service role)
+  DB-->>DB: present if minutes at or above threshold, manual marks kept
+```
+
+The Zoom keys (`ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`) are server-only. The roster with students' emails and the write of a sync are database functions that only the service role can call. Instructors see attendance by class and by student on the Sessions tab, can press Sync from Zoom, and can mark any student present or absent; a manual mark is never overwritten. People Zoom could not match are listed for the instructor. Students see their own attendance. Pressing Join session is recorded as a fallback signal. The threshold (50% of the class by default) is an administrator setting.
+
 ### Notifications: red counts
 
 A red dot with a number appears on course section tabs and on the course's entry in the sidebar when something needs the person's attention.
@@ -479,7 +501,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 **Configuration.** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM` and `CRON_SECRET`, set per environment. Locally they are kept in `.env.local`, which is excluded from version control. The Google OAuth client belongs to SMATech's Google Cloud project and is entered in Supabase; its consent screen must be set to "In production" before launch.
 
-**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0006 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
+**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0007 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
 
 ## 12. Security
 
@@ -519,8 +541,9 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 | Test | Scope | Result (14 December 2026) |
 |---|---|---|
-| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, weekly schedule and cancelling, outbox permissions, account deletion | 86 checks passed |
+| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, weekly schedule and cancelling, attendance (join presses, server-only sync, manual marks kept, privacy, threshold), outbox permissions, account deletion | 100 checks passed |
 | Upgrade test | The combined script applied over the previous LMS schema; existing users kept, administrator restored, demonstration accounts removed | Passed |
+| Zoom client test (`npm run test:zoom`) | Zoom faked: meeting ID from the link, double-encoded UUIDs, nearest occurrence, pagination, rate-limit retry, fallback without report access, matching by email then name, overlapping and repeated joins, unmatched list | 21 checks passed |
 | Live smoke test (`npm run test:live`) | Run against the SMATech Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion; cleans up after itself | 27 checks passed |
 | Interface walkthrough | Student, grader, instructor and administrator journeys in the browser | Passed |
 

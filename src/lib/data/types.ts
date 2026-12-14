@@ -98,6 +98,21 @@ export interface Session {
   note: string | null;
   created_at: string;
   updated_at: string;
+  attendance_synced_at: string | null;
+  zoom_instance: string | null;
+  zoom_unmatched: { name: string; email: string | null; minutes: number }[];
+}
+
+export type AttendanceStatus = "present" | "absent";
+export interface Attendance {
+  session_id: string;
+  student_id: string;
+  status: AttendanceStatus | null;
+  minutes: number;
+  first_join: string | null;
+  clicked_at: string | null;
+  source: "click" | "zoom" | "manual";
+  updated_at: string;
 }
 
 export interface CourseFile {
@@ -220,6 +235,7 @@ export interface AppSettings {
   retention_days: number;
   max_upload_mb: number;
   require_approval: boolean;
+  attendance_min_pct: number;
 }
 
 export type SeenSection = "assignments" | "files" | "announcements" | "grades" | "sessions";
@@ -250,6 +266,7 @@ export interface Tables {
   audit_log: AuditLog;
   app_settings: AppSettings;
   section_seen: SectionSeen;
+  attendance: Attendance;
 }
 export type TableName = keyof Tables;
 

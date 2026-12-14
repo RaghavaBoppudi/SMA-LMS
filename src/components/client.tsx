@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { markSeen, type Result } from "@/lib/actions";
+import { markSeen, recordJoin, type Result } from "@/lib/actions";
 import { I } from "./ui";
 
 // ---------------- toasts ----------------
@@ -348,4 +348,9 @@ export function SessionWhen({ start, minutes, fallback }: { start: string; minut
   const label = now >= e ? "Ended" : now >= s ? "Live now" : s - now < 60 * 60_000 ? `Starting in ${Math.max(1, Math.ceil((s - now) / 60_000))} minute${Math.ceil((s - now) / 60_000) === 1 ? "" : "s"}` : fallback;
   const live = label !== fallback || fallback === "Today";
   return <div className="when">{live && label !== "Ended" ? <span className="live" /> : null}{label}</div>;
+}
+
+/** The "Open Zoom" link; for students it also records the click as a fallback attendance signal. */
+export function ZoomLink({ href, label, sessionId }: { href: string; label: string; sessionId?: string }) {
+  return <a className="btn p l w" href={href} target="_blank" rel="noopener" onClick={() => { if (sessionId) void recordJoin(sessionId); }}>{label}</a>;
 }

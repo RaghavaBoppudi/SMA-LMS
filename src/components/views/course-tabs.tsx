@@ -110,6 +110,7 @@ export async function Assignments({ v, cv }: Ctx) {
 export async function Sessions({ v, cv, sp }: Ctx) {
   const c = cv.course;
   const stu = !cv.teaches;
+  if (!stu && sp.s) return <AttendanceDetail courseId={c.id} sessionId={sp.s} />;
   const tz = stu ? v.time_zone : IST;
   const [sessions, seenAt] = await Promise.all([Q.courseSessions(c.id), stu ? Q.lastSeen(v, c.id, "sessions") : undefined]);
   const notOver = (s: { starts_at: string; duration_min: number }) => Date.parse(s.starts_at) + s.duration_min * 60_000 > Date.now();
@@ -149,13 +150,95 @@ export async function Sessions({ v, cv, sp }: Ctx) {
             <ScheduleForm course={c} row={<Row t="Weekly schedule" s={c.meet_days.length && c.meet_time ? `${c.schedule_text} · ${c.meet_duration_min} min · ${fmtLongDate(c.starts_on)} to ${fmtLongDate(c.ends_on)}` : "Not set. Pick the class days and time, and every class is added for you."} ic="calendar" ict="o" button />} />
             <CancelForm courseId={c.id} row={<Row t="Cancel classes" s="One date or a range, such as a holiday week. Students see it on Home." ic="xmark_circle" ict="r" button />} />
           </List>
-          <p className="note">Only signed-in Zoom users can join. Students are asked to sign in to Zoom with the same Google account. Attendance isn’t tracked in v1.</p>
+          <p className="note">Only signed-in Zoom users can join. Students are asked to sign in to Zoom with the same Google account, so attendance can be matched after each class.</p>
         </>
       )}
       <SecH t={all ? "All upcoming classes" : "Next two weeks"}>{!stu && <SessionForm courseId={c.id} />}</SecH>
       {list}
       {more > 0 && <p className="note"><Link href={`/courses/${c.id}/sessions?all=1`}>Show all {upcoming.length} upcoming classes</Link></p>}
-      {past > 0 && <p className="note">{plural(past, "earlier class", "earlier classes")} not shown.</p>}
+      {stu ? <MyAttendance v={v} courseId={c.id} /> : <CourseAttendance courseId={c.id} />}
+    </>
+  );
+}
+
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const attPill = (st: string | null | undefined) => st === "present" ? <Pill c="g">Present</Pill> : st === "absent" ? <Pill c="r">Absent</Pill> : <Pill>Not recorded</Pill>;
+
+async function MyAttendance({ v, courseId }: { v: Viewer; courseId: string }) {
+  const a = await Q.myAttendance(v, courseId);
+  if (!a.list.length) return null;
+  return (
+    <>
+      <SecH t="Your attendance" />
+      <p className="note" style={{ marginTop: -6 }}>{a.counted ? `You attended ${a.present} of ${plural(a.counted, "class", "classes")} (${pct(a.present, a.counted)}%).` : "Attendance shows here after each class."} It comes from Zoom, so join signed in with {v.email}.</p>
+      <List>
+        {a.list.slice(0, 10).map(({ session: s, row }) => (
+          <Row key={s.id} t={`${fmtDay(s.starts_at, v.time_zone)} · ${s.topic}`} s={row?.minutes ? `${row.minutes} min in class` : row?.clicked_at ? "You pressed Join" : undefined} ic="checkmark_circle" ict={row?.status === "present" ? "g" : row?.status === "absent" ? "r" : ""} rt={attPill(row?.status)} chev={false} />
+        ))}
+      </List>
+    </>
+  );
+}
+
+async function CourseAttendance({ courseId }: { courseId: string }) {
+  const a = await Q.courseAttendance(courseId);
+  if (!a.past.length) return null;
+  return (
+    <>
+      <SecH t="Attendance by class" />
+      <List>
+        {a.past.slice(0, 10).map(({ session: s, present, marked, clicked }) => (
+          <Row key={s.id} t={`${fmtDay(s.starts_at, IST)} · ${s.topic}`} href={`/courses/${courseId}/sessions?s=${s.id}`}
+            s={marked ? `${present} of ${a.enrolled} present${s.attendance_synced_at ? "" : " · marked by hand"}` : clicked ? `Not synced yet · ${clicked} pressed Join` : "Not synced yet"}
+            ic="person_2" ict={marked ? "g" : ""} rt={marked ? <b className="num-m">{pct(present, a.enrolled)}%</b> : null} />
+        ))}
+      </List>
+      {a.syncedCount > 0 && (
+        <>
+          <SecH t="Attendance by student" />
+          <List>
+            {a.students.map((st) => (
+              <Row key={st.id} t={st.name} av={st.name} s={`${st.present} of ${plural(st.counted, "class", "classes")}`} chev={false}
+                rt={<span className={`gb ${pct(st.present, st.counted) >= 80 ? "hi" : pct(st.present, st.counted) >= 60 ? "mid" : "lo"}`}><b>{pct(st.present, st.counted)}%</b></span>} />
+            ))}
+          </List>
+        </>
+      )}
+    </>
+  );
+}
+
+async function AttendanceDetail({ courseId, sessionId }: { courseId: string; sessionId: string }) {
+  const d = await Q.sessionAttendance(sessionId);
+  if (!d || d.session.course_id !== courseId) return <Empty ic="calendar" t="Class not found" />;
+  const s = d.session;
+  const need = Math.ceil((s.duration_min * d.minPct) / 100);
+  const present = d.students.filter((x) => x.row?.status === "present").length;
+  return (
+    <>
+      <p style={{ margin: "0 0 10px" }}><Link href={`/courses/${courseId}/sessions`}>‹ All sessions</Link></p>
+      <SecH t={`${fmtDay(s.starts_at, IST)} · ${fmtTime(s.starts_at, IST)} IST · ${s.topic}`}>
+        <ActBtn action={A.syncAttendance.bind(null, s.id)} label={s.attendance_synced_at ? "Sync again" : "Sync from Zoom"} cls="s sm" />
+      </SecH>
+      <p className="note" style={{ marginTop: -6 }}>
+        {s.attendance_synced_at ? `From Zoom, ${relTime(s.attendance_synced_at)}. ` : "Not synced yet. It runs by itself after each class, or press Sync from Zoom. "}
+        Present means in the meeting for at least {need} of {s.duration_min} minutes ({d.minPct}%). {present} of {d.students.length} present. Your own marks are never changed by a sync.
+      </p>
+      <List>
+        {d.students.map(({ id, name, row }) => (
+          <Row key={id} t={name} av={name} chev={false}
+            s={[row?.minutes ? `${row.minutes} min in Zoom${row.first_join ? ` · joined ${fmtTime(row.first_join, IST)}` : ""}` : s.attendance_synced_at ? "Not found in Zoom" : null, row?.clicked_at ? `pressed Join ${fmtTime(row.clicked_at, IST)}` : null, row?.source === "manual" ? "marked by you" : null].filter(Boolean).join(" · ") || "No record yet"}
+            rt={<span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{attPill(row?.status)}
+              <ActBtn action={A.setAttendance.bind(null, s.id, id, row?.status === "present" ? "absent" : "present")} label={row?.status === "present" ? "Mark absent" : "Mark present"} cls="t sm" /></span>} />
+        ))}
+      </List>
+      {s.zoom_unmatched.length > 0 && (
+        <>
+          <SecH t="In Zoom but not matched" />
+          <p className="note" style={{ marginTop: -6 }}>These people joined under a name or email that doesn’t match a student. If one of them is a student, mark that student present above.</p>
+          <List>{s.zoom_unmatched.map((u, i) => <Row key={i} t={u.name} s={`${u.email ?? "No email"} · ${u.minutes} min`} ic="questionmark_circle" chev={false} />)}</List>
+        </>
+      )}
     </>
   );
 }
