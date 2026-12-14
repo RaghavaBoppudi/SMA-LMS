@@ -6,7 +6,7 @@ import "server-only";
 
 import { isMock } from "./data";
 
-const SITE = () => process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const SITE = () => process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3100";
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 function layout(title: string, body: string, cta?: { href: string; label: string }) {

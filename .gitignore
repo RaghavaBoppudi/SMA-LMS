@@ -10,3 +10,12 @@ next-env.d.ts
 .venv
 backup-out
 test-files/bad/too_big.ipynb
+.env.*
+!.env.example
+*.pem
+*.key
+coverage
+dist
+build/
+!docs/build/
+supabase/.temp

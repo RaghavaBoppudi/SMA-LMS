@@ -25,13 +25,8 @@ In Supabase, open **SQL Editor**.
 - **Project that had the old LMS tables:** paste `supabase/apply-to-existing-project.sql` and run it.
   It removes the old tables, creates the SMELearn ones and keeps everyone who has signed in.
   It runs in one transaction.
-- **New, empty project:** run `supabase/migrations/0001_schema.sql`, then `0002_functions.sql`, then `0003_storage.sql`, then `0004_delete_accounts.sql`.
-
-Then add the subjects courses belong to:
-
-```sql
-insert into public.domains (name) values ('AI/ML'), ('SQL'), ('Data Engineering'), ('Python');
-```
+- **New, empty project (production):** paste `supabase/setup-new-project.sql` and run it. It contains
+  migrations 0001 to 0004 and the course domains, in one transaction.
 
 Step 1 also creates the private storage buckets `submissions`, `course-files` and `exports`.
 
@@ -67,12 +62,7 @@ Copy `.env.example` to `.env.local` and fill it in. It's gitignored, so never co
 
 ### 5. First admin
 
-Sign in once with Google, then run this in SQL Editor:
-
-```sql
-update public.profiles set role = 'admin'
-where id = (select user_id from private.contacts where email = 'you@gmail.com');
-```
+Sign in once with Google, then run `supabase/set-first-admin.sql` in SQL Editor with your email in place of the placeholder.
 
 ## Run it
 
@@ -92,3 +82,11 @@ npm run test:live    # invite, enrollment, upload, grading against the live proj
 ```
 
 To test uploads in the UI by hand, follow `test-files/README.md`.
+
+## Documents
+
+- `docs/architecture-design.md` (and PDF): the architecture as built
+- `docs/backend-build-plan.md` (and PDF): data model, access rules, screens, status
+- `docs/production-go-live-guide.md` (and PDF): step-by-step move from localhost to the live domain
+
+Schema changes go in a new numbered file in `supabase/migrations`; then run `node supabase/tests/build-apply.mjs` to regenerate the one-paste scripts.
