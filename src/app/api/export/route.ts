@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/data";
-import { getViewer } from "@/lib/queries";
+import { attendanceData, attStat, getViewer } from "@/lib/queries";
 
 // Excel export for staff. Built from rows the caller can read, so RLS applies.
 // Student email addresses are never included.
@@ -35,6 +35,17 @@ export async function GET(req: NextRequest) {
     const a = aMap.get(s.assignment_id)!, g = gMap.get(s.id);
     return [cname.get(a.course_id) ?? "", a.title, name.get(s.student_id) ?? "", s.submitted_at?.slice(0, 16).replace("T", " ") ?? "", s.is_late ? "yes" : "", g?.score ?? null, a.points, g?.status ?? "ungraded", g ? name.get(g.graded_by ?? "") ?? "" : ""];
   }));
+  const att = await attendanceData(ids);
+  sheet("Attendance summary", ["Course", "Student", "Classes attended", "Classes held", "Attendance %"], enr.filter((e) => e.status === "approved").map((e) => {
+    const a = attStat(att, e.course_id, e.student_id);
+    return [cname.get(e.course_id) ?? "", name.get(e.student_id) ?? "", a.present, a.held, a.pct];
+  }));
+  const heldIds = new Set(att.counted);
+  sheet("Attendance by class", ["Course", "Class (UTC)", "Topic", "Student", "Status", "Minutes in Zoom", "Recorded by"], att.sessions.filter((s) => heldIds.has(s.id)).flatMap((s) =>
+    enr.filter((e) => e.course_id === s.course_id && e.status === "approved").map((e) => {
+      const r = att.rows.find((x) => x.session_id === s.id && x.student_id === e.student_id);
+      return [cname.get(s.course_id) ?? "", s.starts_at.slice(0, 16).replace("T", " "), s.topic, name.get(e.student_id) ?? "", r?.status ?? "absent", r?.minutes ?? 0, r?.source === "manual" ? "instructor" : r?.source === "zoom" ? "Zoom" : ""];
+    })));
   const buf = await wb.xlsx.writeBuffer();
   const file = (want === "all" ? "smelearn-everything" : courses[0].name.replace(/\W+/g, "-").toLowerCase()) + ".xlsx";
   return new NextResponse(new Uint8Array(buf as ArrayBuffer), {

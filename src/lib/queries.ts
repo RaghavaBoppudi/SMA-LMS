@@ -312,6 +312,54 @@ export async function lastSeen(v: Viewer, courseId: string, section: SeenSection
 // ---------------- attendance ----------------
 const ended = (s: { starts_at: string; duration_min: number }) => Date.parse(s.starts_at) + s.duration_min * 60_000 <= Date.now();
 
+/**
+ * Attendance across courses, from rows the viewer may read (RLS: students their
+ * own, instructors their courses, admins all). A class counts once it has been
+ * held (not cancelled, already ended) and attendance was recorded for it.
+ */
+export async function attendanceData(courseIds: string[], studentId?: string) {
+  if (!courseIds.length) return { sessions: [] as Session[], rows: [] as Tables["attendance"][], counted: new Set<string>() };
+  const db = await getDb();
+  const sessions = (await db.select("sessions", { course_id: courseIds })).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const held = sessions.filter((s) => s.status === "scheduled" && ended(s));
+  const rows = held.length ? await db.select("attendance", { session_id: held.map((s) => s.id), ...(studentId ? { student_id: studentId } : {}) }) : [];
+  const marked = new Set(rows.filter((r) => r.status).map((r) => r.session_id));
+  return { sessions, rows, counted: new Set(held.filter((s) => s.attendance_synced_at || marked.has(s.id)).map((s) => s.id)) };
+}
+export type AttStat = { present: number; held: number; pct: number | null };
+export function attStat(d: Awaited<ReturnType<typeof attendanceData>>, courseId: string, studentId: string): AttStat {
+  const ids = d.sessions.filter((s) => s.course_id === courseId && d.counted.has(s.id)).map((s) => s.id);
+  const present = d.rows.filter((r) => r.student_id === studentId && r.status === "present" && ids.includes(r.session_id)).length;
+  return { present, held: ids.length, pct: ids.length ? Math.round((present / ids.length) * 100) : null };
+}
+export const attText = (a: AttStat) => (a.pct == null ? "—" : `${a.pct}% · ${a.present}/${a.held}`);
+
+/** Student: every course they're in, with their attendance and each class. */
+export async function myAttendanceAll(v: Viewer) {
+  const db = await getDb();
+  const en = (await db.select("enrollments", { student_id: v.id })).filter((e) => e.status === "approved" || e.status === "removed");
+  const courses = en.length ? await db.select("courses", { id: en.map((e) => e.course_id) }) : [];
+  const d = await attendanceData(courses.map((c) => c.id), v.id);
+  return courses.sort((a, b) => b.starts_on.localeCompare(a.starts_on)).map((c) => ({
+    course: c, stat: attStat(d, c.id, v.id),
+    classes: d.sessions.filter((s) => s.course_id === c.id && ended(s)).map((s) => ({ session: s, row: d.rows.find((r) => r.session_id === s.id) ?? null, counted: d.counted.has(s.id) })),
+  }));
+}
+
+/** Admin: every course with its students' attendance. */
+export async function adminAttendance(courseId?: string) {
+  const db = await getDb();
+  const courses = (courseId ? await db.select("courses", { id: courseId }) : await db.select("courses")).filter((c) => c.status !== "draft").sort((a, b) => b.starts_on.localeCompare(a.starts_on));
+  const ens = courses.length ? await db.select("enrollments", { course_id: courses.map((c) => c.id), status: "approved" }) : [];
+  const d = await attendanceData(courses.map((c) => c.id));
+  const nm = await names(db, ens.map((e) => e.student_id));
+  return courses.map((c) => {
+    const students = ens.filter((e) => e.course_id === c.id).map((e) => ({ id: e.student_id, name: nm.get(e.student_id) ?? "", stat: attStat(d, c.id, e.student_id) })).sort((a, b) => (a.stat.pct ?? 101) - (b.stat.pct ?? 101) || a.name.localeCompare(b.name));
+    const withPct = students.filter((s) => s.stat.pct != null);
+    return { course: c, students, held: d.sessions.filter((s) => s.course_id === c.id && d.counted.has(s.id)).length, avg: withPct.length ? Math.round(withPct.reduce((t, s) => t + s.stat.pct!, 0) / withPct.length) : null, data: d };
+  });
+}
+
 /** Staff: past classes with their attendance, and each student's totals. */
 export async function courseAttendance(courseId: string) {
   const db = await getDb();
@@ -447,7 +495,7 @@ export async function gradebook(courseId: string) {
 export async function coursePeople(courseId: string) {
   const db = await getDb();
   const w = await courseWork(db, courseId);
-  const profiles = await db.select("profiles", { id: uniq(w.enrollments.map((e) => e.student_id)) });
+  const [profiles, att] = await Promise.all([db.select("profiles", { id: uniq(w.enrollments.map((e) => e.student_id)) }), attendanceData([courseId])]);
   const pm = byId(profiles);
   const gm = new Map(w.grades.map((g) => [g.submission_id, g]));
   const avg = (sid: string) => {
@@ -456,7 +504,7 @@ export async function coursePeople(courseId: string) {
   };
   return {
     requests: w.enrollments.filter((e) => e.status === "requested").sort((a, b) => a.requested_at.localeCompare(b.requested_at)).map((e) => ({ ...e, name: pm.get(e.student_id)?.full_name ?? "", tz: pm.get(e.student_id)?.time_zone ?? "" })),
-    students: w.enrollments.filter((e) => e.status === "approved").map((e) => ({ id: e.student_id, name: pm.get(e.student_id)?.full_name ?? "", tz: pm.get(e.student_id)?.time_zone ?? "", avg: avg(e.student_id) })).sort((a, b) => a.name.localeCompare(b.name)),
+    students: w.enrollments.filter((e) => e.status === "approved").map((e) => ({ id: e.student_id, name: pm.get(e.student_id)?.full_name ?? "", tz: pm.get(e.student_id)?.time_zone ?? "", avg: avg(e.student_id), att: attStat(att, courseId, e.student_id) })).sort((a, b) => a.name.localeCompare(b.name)),
     graders: w.cgs.map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "", assignments: w.ag.filter((x) => x.grader_id === g.grader_id).length })),
   };
 }

@@ -196,7 +196,7 @@ export function buildSeed(now = new Date()): Seed {
     ses.attendance_synced_at = iso(new Date(Date.parse(ses.starts_at) + 2 * 3600_000));
     ses.zoom_instance = "demo-" + ses.id;
     ml7Students.forEach((sid, i) => {
-      const n = (i * 7 + Number(ses.id.slice(2)) * 3) % 10; // a stable spread
+      const n = ((Math.imul(i * 31 + Number(ses.id.slice(2)) * 17 + 5, 2654435761) >>> 0) >>> 7) % 10; // a stable spread
       const minutes = n === 0 ? 0 : n === 1 ? 25 : 70 + (n % 4) * 5;
       s.attendance.push({ session_id: ses.id, student_id: sid, status: minutes >= 45 ? "present" : "absent", minutes, first_join: minutes ? iso(new Date(Date.parse(ses.starts_at) + n * 60_000)) : null, clicked_at: minutes ? iso(new Date(Date.parse(ses.starts_at) + n * 60_000 - 30_000)) : null, source: "zoom", updated_at: ses.attendance_synced_at! });
     });

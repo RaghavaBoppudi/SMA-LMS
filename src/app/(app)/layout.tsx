@@ -16,6 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       { href: "/", icon: "house", label: "Home" },
       { href: "/courses", icon: "book", label: "Courses", match: ["/assignments"] },
       { href: "/grades", icon: "checkmark_seal", label: "Grades", count: sb.newGrades },
+      { href: "/attendance", icon: "person_crop_circle_badge_checkmark", label: "Attendance" },
     ],
     grader: [{ href: "/grade", icon: "book", label: "Courses", count: sb.queue }],
     instructor: [
@@ -26,6 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       { href: "/admin", icon: "square_grid_2x2", label: "Overview" },
       { href: "/admin/users", icon: "person_2", label: "People" },
       { href: "/courses", icon: "book", label: "Courses", match: ["/assignments"] },
+      { href: "/admin/attendance", icon: "person_crop_circle_badge_checkmark", label: "Attendance" },
       { href: "/admin/reports", icon: "chart_bar", label: "Reports" },
       { href: "/admin/audit", icon: "list_bullet", label: "Activity log" },
     ],

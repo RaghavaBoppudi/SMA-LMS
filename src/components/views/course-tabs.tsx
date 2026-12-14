@@ -161,6 +161,12 @@ export async function Sessions({ v, cv, sp }: Ctx) {
   );
 }
 
+/** "80% · 8/10" tinted like grades; a dash before any attendance is recorded. */
+export function AttCell({ a }: { a: { present: number; held: number; pct: number | null } }) {
+  if (a.pct == null) return <span style={{ color: "var(--ink3)" }} title="No attendance recorded yet">—</span>;
+  return <span className={`gb ${a.pct >= 80 ? "hi" : a.pct >= 60 ? "mid" : "lo"}`} title={`Attended ${a.present} of ${a.held} classes`}><b>{a.pct}%</b><span>· {a.present}/{a.held}</span></span>;
+}
+
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const attPill = (st: string | null | undefined) => st === "present" ? <Pill c="g">Present</Pill> : st === "absent" ? <Pill c="r">Absent</Pill> : <Pill>Not recorded</Pill>;
 
@@ -199,7 +205,7 @@ async function CourseAttendance({ courseId }: { courseId: string }) {
           <List>
             {a.students.map((st) => (
               <Row key={st.id} t={st.name} av={st.name} s={`${st.present} of ${plural(st.counted, "class", "classes")}`} chev={false}
-                rt={<span className={`gb ${pct(st.present, st.counted) >= 80 ? "hi" : pct(st.present, st.counted) >= 60 ? "mid" : "lo"}`}><b>{pct(st.present, st.counted)}%</b></span>} />
+                rt={<AttCell a={{ present: st.present, held: st.counted, pct: st.counted ? pct(st.present, st.counted) : null }} />} />
             ))}
           </List>
         </>
@@ -441,13 +447,14 @@ export async function People({ cv, sp }: Ctx) {
       {p.students.length ? (
         <div className="tw">
           <table>
-            <thead><tr><th>Name</th><th>Time zone</th><th className="num">Average</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Time zone</th><th className="num">Assignment avg</th><th className="num" title="Classes attended out of classes held with attendance recorded">Attendance</th><th /></tr></thead>
             <tbody>
               {p.students.map((s) => (
                 <tr key={s.id}>
                   <td><span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><Av n={s.name} size={26} />{s.name}</span></td>
                   <td style={{ color: "var(--ink2)" }}>{tzLabel(s.tz)}</td>
                   <td className="num">{s.avg}</td>
+                  <td className="num"><AttCell a={s.att} /></td>
                   <td className="num">
                     <span className="actions" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
                       <MessageButton courseId={c.id} studentId={s.id} name={s.name} />

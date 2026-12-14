@@ -385,6 +385,7 @@ The database flow test is the most valuable suite in the project, because a data
 | Red "new" counts on course sections and the sidebar | Done |
 | Weekly class schedule, cancelling dates, student Join card and attention list on Home | Done |
 | Attendance from Zoom with manual override; Join presses recorded | Done (needs the SMATech Zoom app keys to read from Zoom) |
+| Attendance views: People table column (80% · 8/10), student Attendance page, admin Attendance page per batch and student, attendance sheets in the Excel export | Done |
 | Download buttons for submitted files (student, grader, instructor) | Done |
 | Google sign-in, onboarding, deactivation | Done |
 | Staff invitations by administrators; course grader roster | Done |

@@ -11,7 +11,7 @@ export default async function Reports() {
     <div className="wrapc">
       <Hd t="Reports" s="Excel downloads. Student email addresses are never included." />
       <List>
-        <Row t="Everything" s="Courses, people, submissions and grades" ic="tray_full" ict="o" chev={false} rt={<BtnLink href="/api/export?course=all" cls="s sm">Download</BtnLink>} />
+        <Row t="Everything" s="Courses, people, submissions, grades and attendance" ic="tray_full" ict="o" chev={false} rt={<BtnLink href="/api/export?course=all" cls="s sm">Download</BtnLink>} />
         {cs.map((c) => (
           <Row key={c.id} t={c.name} s={`${c.taken} students · ${fmtRange(c.starts_on, c.ends_on)}`} ic="book" chev={false} rt={<BtnLink href={`/api/export?course=${c.id}`} cls="t sm">Download</BtnLink>} />
         ))}
