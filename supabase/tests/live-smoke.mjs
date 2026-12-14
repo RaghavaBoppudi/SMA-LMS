@@ -106,6 +106,15 @@ try {
   ok(g?.score == 9 && g.status === "approved", "student sees the released grade (9/10)");
   ok((await asS.from("profiles").select("id").eq("id", G.id)).data.length === 1 && (await asG.from("profiles").select("id").eq("role", "student").neq("id", S.id)).data.length === 0, "privacy: grader sees only their students");
 
+  console.log("Announcements and red counts (migration 0005)");
+  const annId = await call(asI, "post_announcement", { course_id: course, title: "Smoke notice", body: "Portal only." });
+  ok((await admin.from("email_outbox").select("id").like("dedupe_key", `announcement:${annId}%`)).data.length === 0, "posting an announcement queues no email");
+  const t0 = new Date().toISOString();
+  await call(asS, "mark_seen", { course_id: course, sections: ["assignments", "announcements", "grades"] });
+  const seen = (await asS.from("section_seen").select("section, seen_at")).data ?? [];
+  ok(seen.length === 3 && seen.every((x) => x.seen_at >= t0.slice(0, 19)), "opening a tab records it as seen, so its count clears");
+  ok(((await asI.from("section_seen").select("user_id")).data ?? []).length === 0, "nobody else can read a student's seen times");
+
   console.log("Abandoned uploads");
   const ab = await call(asS, "begin_submission", { assignment_id: aid, files: [{ name: "draft.py", size: 10, type: "text/x-python" }] });
   const abPath = ab.files[0].storage_path; made.paths.push(abPath);
