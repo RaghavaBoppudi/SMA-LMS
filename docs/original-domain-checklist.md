@@ -96,3 +96,6 @@ Add a line for every setting changed while testing on the temporary domain, so t
 | Date | Setting or fix | Repeat on the original domain? | Done |
 |---|---|---|---|
 | 15 December 2026 | Attendance job changed to daily for Vercel Hobby | Change to hourly (line 21) | |
+| 16 December 2026 | Google app left in Testing, with testers added as test users. Publishing needs the Branding page completed, including a home page and a privacy policy link | Yes: create a public privacy policy page, complete Branding, then publish (lines 15 and 18) | |
+| 16 December 2026 | Supabase Site URL was still `http://localhost:3000`, so sign-in returned to localhost | Yes: set it before the first sign-in (line 13) | |
+| 16 December 2026 | Temporary address is a subdomain, because the main domain already serves a website and email | Use a subdomain again if the original domain has a website or email | |
