@@ -45,7 +45,7 @@ Any later change to a variable takes effect only after **Deployments → Redeplo
 
 ## 4. Step 3: Connect the temporary domain
 
-1. Vercel → **Project → Settings → Domains → Add** `<temp-domain>`.
+1. In the Vercel project's main menu (not inside Settings), open **Domains → Add Existing**, enter `<temp-domain>` and choose **Production**.
 2. Vercel shows a DNS record. In Cloudflare, open the domain → **DNS → Records → Add record**, and enter exactly the type, name and value Vercel shows. Click the orange cloud so that it turns grey (**DNS only**). If an old record has the same name, edit or remove it. Keep Cloudflare's nameservers.
 3. Wait for **Valid Configuration**, then open `https://<temp-domain>`. The sign-in page should load over HTTPS.
 4. If both the bare domain and `www` are added, make one redirect to the other, and use the final one as `<temp-domain>` everywhere.

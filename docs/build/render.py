@@ -9,7 +9,7 @@ blocks = []
 def keep(m):
     blocks.append(m.group(1)); return f"\n\nMERMAIDBLOCK{len(blocks)-1}\n\n"
 text = re.sub(r"```mermaid\n(.*?)```", keep, text, flags=re.S)
-body = markdown.markdown(text, extensions=["tables", "fenced_code", "md_in_html"])
+body = markdown.markdown(text, extensions=["tables", "fenced_code", "md_in_html", "sane_lists"], tab_length=3, lazy_ol=False)
 for i, b in enumerate(blocks):
     body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<pre class="mermaid">{html.escape(b)}</pre>')
 css = (pathlib.Path(__file__).parent / "print.css").read_text()

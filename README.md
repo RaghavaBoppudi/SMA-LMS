@@ -88,6 +88,7 @@ To test uploads in the UI by hand, follow `test-files/README.md`.
 
 - `docs/architecture-design.md` (and PDF): the architecture as built
 - `docs/backend-build-plan.md` (and PDF): data model, access rules, screens, status
-- `docs/production-go-live-guide.md` (and PDF): step-by-step move from localhost to the live domain
+- `docs/production-deployment-guide.md` (and PDF): step-by-step production deployment: GitHub, Cloudflare, Supabase, Google, Resend, Vercel, Zoom
+- `docs/temporary-domain-test-guide.md` and `docs/original-domain-checklist.md` (and PDFs): testing on a temporary domain, and what to repeat for production
 
 Schema changes go in a new numbered file in `supabase/migrations`; then run `node supabase/tests/build-apply.mjs` to regenerate the one-paste scripts.

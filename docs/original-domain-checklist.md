@@ -2,7 +2,7 @@
 
 <div class="meta">SMATech · Version 1.0 · 15 December 2026 · Updated as testing continues</div>
 
-Everything that was set up for the temporary domain and must be repeated or changed when SMELearn moves to the original domain and the paid plans. No secret values are written here. Detailed click-by-click steps are in the *SMELearn Production Go-Live Guide*, at the sections shown.
+Everything that was set up for the temporary domain and must be repeated or changed when SMELearn moves to the original domain and the paid plans. No secret values are written here. Detailed click-by-click steps are in the *SMELearn Production Deployment Guide*, at the sections shown.
 
 ## Flag: do this as soon as end-to-end testing ends
 
@@ -32,24 +32,24 @@ Everything that was set up for the temporary domain and must be repeated or chan
 
 | # | Where | Setting | Temporary domain | Original domain | Guide | Done |
 |---|---|---|---|---|---|---|
-| 9 | Supabase | Database structure | Current project, migrations 0001 to 0010 | Run `setup-new-project.sql` once on the new project | 5.3 | |
-| 10 | Supabase | Storage buckets | Exist | Created by the same script; confirm all three are private | 5.3 | |
+| 9 | Supabase | Database structure | Current project, migrations 0001 to 0010 | Run `setup-new-project.sql` once on the new project | 6.3 | |
+| 10 | Supabase | Storage buckets | Exist | Created by the same script; confirm all three are private | 6.3 | |
 | 11 | Supabase | Google provider | Test OAuth client | SMATech's OAuth client ID and secret | 8 | |
-| 12 | Supabase | Email provider | As today | Off | 5.5 | |
+| 12 | Supabase | Email provider | As today | Off, after `npm run test:live` has passed | 11.3 | |
 | 13 | Supabase | Site URL | `https://<temp-domain>` | `https://<app-host>` | 8 | |
 | 14 | Supabase | Redirect URLs | Temporary domain and localhost | Only `https://<app-host>/auth/callback` | 8 | |
-| 15 | Google | Project and consent screen | Developer's project | New SMATech project, with logo, home page and privacy link | 7 | |
-| 16 | Google | OAuth redirect URI | `https://<ref>.supabase.co/auth/v1/callback` | `https://<prod-ref>.supabase.co/auth/v1/callback` | 7.3 | |
-| 17 | Google | JavaScript origins | `https://<temp-domain>` | `https://<app-host>` | 7.3 | |
-| 18 | Google | Publishing status | Published, or test users | In production | 12 | |
-| 19 | Resend | Verified domain | `<temp-domain>` | `<domain>` | 9.1 | |
-| 20 | Vercel | Project and domain | Hobby project | SMATech team; attach `<app-host>` | 6, 10.3 | |
-| 21 | `vercel.json` | Attendance job | `30 19 * * *` (daily) | `15 * * * *` (hourly) | 10.4 | |
-| 22 | DNS (Cloudflare) | Records | Vercel, Resend and DMARC on `<temp-domain>`, all **DNS only** (grey cloud) | The same kinds on `<domain>`, with the new values shown by each service. If Cloudflare manages it too, use **DNS only** again | 4.3 | |
-| 23 | Zoom | Server-to-Server app | Testing app | SMATech's account; same scopes | 12A | |
+| 15 | Google | Project and consent screen | Developer's project | New SMATech project, with home page and privacy policy links (logo later) | 7 | |
+| 16 | Google | OAuth redirect URI | `https://<ref>.supabase.co/auth/v1/callback` | `https://<prod-ref>.supabase.co/auth/v1/callback` | 7.4 | |
+| 17 | Google | JavaScript origins | `https://<temp-domain>` | `https://<app-host>` | 7.4 | |
+| 18 | Google | Publishing status | Published, or test users | In production | 7.5 | |
+| 19 | Resend | Verified domain | `<temp-domain>` | `<app-host>` | 9.2 | |
+| 20 | Vercel | Project and domain | Hobby project | SMATech team; attach `<app-host>` | 10 | |
+| 21 | `vercel.json` | Attendance job | `30 19 * * *` (daily) | `15 * * * *` (hourly) | 4.6 | |
+| 22 | DNS (Cloudflare) | Records | Vercel, Resend and DMARC on `<temp-domain>`, all **DNS only** (grey cloud) | The same kinds on `<domain>`, with the new values shown by each service. If Cloudflare manages it too, use **DNS only** again | 5.3 | |
+| 23 | Zoom | Server-to-Server app | Testing app | SMATech's account; same scopes | 12 | |
 | 24 | Portal | First administrator | Exists | Sign in once, then run `set-first-admin.sql` | 11.1 | |
-| 25 | Portal | Policies in Settings | As set during testing | Enter again: attendance percentage, join window and the rest | | |
-| 26 | Portal | Staff, courses and Zoom links | Test records | Invite real staff; create real courses | | |
+| 25 | Portal | Policies in Settings | As set during testing | Enter again: attendance percentage, join window and the rest | 11.2 | |
+| 26 | Portal | Staff, courses and Zoom links | Test records | Invite real staff; create real courses | 13.1 | |
 
 ## 4. Environment variables in Vercel
 
@@ -62,7 +62,7 @@ Enter all of them for Production, then redeploy.
 | 29 | `SUPABASE_SERVICE_ROLE_KEY` | New project's secret key | Yes, secret | |
 | 30 | `NEXT_PUBLIC_SITE_URL` | `https://<app-host>` | Yes | |
 | 31 | `RESEND_API_KEY` | A new key | Yes, secret | |
-| 32 | `EMAIL_FROM` | `SMELearn <noreply@<domain>>` | Yes | |
+| 32 | `EMAIL_FROM` | `SMELearn <noreply@<app-host>>` | Yes | |
 | 33 | `CRON_SECRET` | A new random value | Yes, secret | |
 | 34 | `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET` | SMATech Zoom app | Yes, secret | |
 | 35 | `SMELEARN_DATA` | Must not exist | Not applicable | |
