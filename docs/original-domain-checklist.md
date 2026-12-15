@@ -1,0 +1,98 @@
+# SMELearn Original Domain Checklist
+
+<div class="meta">SMATech · Version 1.0 · 15 December 2026 · Updated as testing continues</div>
+
+Everything that was set up for the temporary domain and must be repeated or changed when SMELearn moves to the original domain and the paid plans. No secret values are written here. Detailed click-by-click steps are in the *SMELearn Production Go-Live Guide*, at the sections shown.
+
+## Flag: do this as soon as end-to-end testing ends
+
+| Item | Status |
+|---|---|
+| **Regenerate the Zoom Client Secret.** The Zoom keys were published in the public repository's history on 15 December 2026, so anyone who saw them can read SMATech's Zoom meeting data until the secret is changed. In marketplace.zoom.us: **Manage → the Server-to-Server app → App Credentials → Regenerate**. Then update `.env.local` and Vercel, and redeploy. | **OPEN** |
+
+## 1. Decisions first
+
+| # | Decision | Recommendation | Decided |
+|---|---|---|---|
+| 1 | Portal address `<app-host>` | A subdomain, such as `learn.<domain>` | |
+| 2 | Database | A **new** Supabase Pro project, so test people, courses and grades stay behind. Upgrading the current project instead keeps its data and shortens section 3, but every test record must then be removed | |
+| 3 | Owner of every account | One SMATech mailbox | |
+| 4 | Repository | Private, owned by SMATech | |
+
+## 2. Plans to upgrade
+
+| # | Service | Testing | Original domain | Why | Done |
+|---|---|---|---|---|---|
+| 5 | Vercel | Hobby | Pro | Hobby is for non-commercial use and daily jobs only | |
+| 6 | Supabase | Current project (check plan) | Pro | Daily backups; free projects pause after about a week without activity | |
+| 7 | Resend | Free (100 emails a day) | Paid, if one day can pass 100 emails | One assignment for 40 students is 40 emails | |
+| 8 | Zoom | As today | Pro or higher | Attendance reports need a paid plan | |
+
+## 3. Settings to replicate or change
+
+| # | Where | Setting | Temporary domain | Original domain | Guide | Done |
+|---|---|---|---|---|---|---|
+| 9 | Supabase | Database structure | Current project, migrations 0001 to 0010 | Run `setup-new-project.sql` once on the new project | 5.3 | |
+| 10 | Supabase | Storage buckets | Exist | Created by the same script; confirm all three are private | 5.3 | |
+| 11 | Supabase | Google provider | Test OAuth client | SMATech's OAuth client ID and secret | 8 | |
+| 12 | Supabase | Email provider | As today | Off | 5.5 | |
+| 13 | Supabase | Site URL | `https://<temp-domain>` | `https://<app-host>` | 8 | |
+| 14 | Supabase | Redirect URLs | Temporary domain and localhost | Only `https://<app-host>/auth/callback` | 8 | |
+| 15 | Google | Project and consent screen | Developer's project | New SMATech project, with logo, home page and privacy link | 7 | |
+| 16 | Google | OAuth redirect URI | `https://<ref>.supabase.co/auth/v1/callback` | `https://<prod-ref>.supabase.co/auth/v1/callback` | 7.3 | |
+| 17 | Google | JavaScript origins | `https://<temp-domain>` | `https://<app-host>` | 7.3 | |
+| 18 | Google | Publishing status | Published, or test users | In production | 12 | |
+| 19 | Resend | Verified domain | `<temp-domain>` | `<domain>` | 9.1 | |
+| 20 | Vercel | Project and domain | Hobby project | SMATech team; attach `<app-host>` | 6, 10.3 | |
+| 21 | `vercel.json` | Attendance job | `30 19 * * *` (daily) | `15 * * * *` (hourly) | 10.4 | |
+| 22 | DNS | Records | Vercel, Resend and DMARC on `<temp-domain>` | The same kinds on `<domain>`, with the new values shown by each service | 4.3 | |
+| 23 | Zoom | Server-to-Server app | Testing app | SMATech's account; same scopes | 12A | |
+| 24 | Portal | First administrator | Exists | Sign in once, then run `set-first-admin.sql` | 11.1 | |
+| 25 | Portal | Policies in Settings | As set during testing | Enter again: attendance percentage, join window and the rest | | |
+| 26 | Portal | Staff, courses and Zoom links | Test records | Invite real staff; create real courses | | |
+
+## 4. Environment variables in Vercel
+
+Enter all of them for Production, then redeploy.
+
+| # | Variable | For the original domain | New value? | Done |
+|---|---|---|---|---|
+| 27 | `NEXT_PUBLIC_SUPABASE_URL` | New project's URL | Yes | |
+| 28 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | New project's publishable key | Yes | |
+| 29 | `SUPABASE_SERVICE_ROLE_KEY` | New project's secret key | Yes, secret | |
+| 30 | `NEXT_PUBLIC_SITE_URL` | `https://<app-host>` | Yes | |
+| 31 | `RESEND_API_KEY` | A new key | Yes, secret | |
+| 32 | `EMAIL_FROM` | `SMELearn <noreply@<domain>>` | Yes | |
+| 33 | `CRON_SECRET` | A new random value | Yes, secret | |
+| 34 | `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET` | SMATech Zoom app | Yes, secret | |
+| 35 | `SMELEARN_DATA` | Must not exist | Not applicable | |
+
+No source code needs editing for the domain. `vercel.json` (line 21) is the only file that changes.
+
+## 5. Security before real students
+
+| # | Item | Done |
+|---|---|---|
+| 36 | Zoom Client Secret regenerated (the flag at the top of this document) | |
+| 37 | Repository made private. On Vercel Pro, everyone who commits must be a member of the Vercel team | |
+| 38 | Secrets exist only in Vercel and the password manager | |
+| 39 | Two-step verification on every owner account | |
+
+## 6. After the switch
+
+| # | Item | Done |
+|---|---|---|
+| 40 | Both scheduled jobs return 200 | |
+| 41 | The full test plan from the Temporary Domain Test Guide passes on `<app-host>` | |
+| 42 | `npm run test:live` passes against the new project | |
+| 43 | Temporary domain removed from Vercel, Supabase and Google, or redirected to `<app-host>` | |
+| 44 | Temporary Resend key and domain deleted | |
+| 45 | Test project deleted, or kept for development only | |
+
+## 7. Changes found during testing
+
+Add a line for every setting changed while testing on the temporary domain, so that nothing is missed.
+
+| Date | Setting or fix | Repeat on the original domain? | Done |
+|---|---|---|---|
+| 15 December 2026 | Attendance job changed to daily for Vercel Hobby | Change to hourly (line 21) | |

@@ -325,7 +325,7 @@ For **Preview** builds, use the staging project's values, or leave preview varia
 
 ### 10.4 Scheduled job
 
-1. `vercel.json` already defines two jobs: `/api/cron/daily` at `0 12 * * *` (12:00 UTC) and `/api/cron/attendance` at `15 * * * *` (every hour, for Zoom attendance). The hourly job needs Vercel Pro; the Hobby plan allows daily jobs only.
+1. `vercel.json` already defines two jobs: `/api/cron/daily` at `0 12 * * *` (12:00 UTC) and `/api/cron/attendance` (Zoom attendance). While the app is tested on Vercel Hobby, the attendance job runs daily at `30 19 * * *` (about 1:00 AM IST), because Hobby refuses to deploy hourly jobs. On Vercel Pro, change it to `15 * * * *` (every hour).
 2. Vercel sends `CRON_SECRET` automatically as `Authorization: Bearer <CRON_SECRET>`.
 3. **Project → Settings → Cron Jobs:** confirm the job is listed and enabled. Use **Run** once to test; the response should be `{"ok":true,...}`.
 
@@ -408,7 +408,7 @@ Anyone Zoom cannot match by email is matched by full name when exactly one stude
 
 ### 12A.5 How attendance works once connected
 
-1. Every hour, `/api/cron/attendance` reads classes that ended 30 minutes to three days ago and have not been synced.
+1. On its schedule (hourly on Vercel Pro, daily on Hobby), `/api/cron/attendance` reads classes that ended 30 minutes to three days ago and have not been synced.
 2. For each class it finds the meeting occurrence that started closest to the class time, reads its participants (all pages, retrying politely if Zoom rate-limits), combines repeated joins and second devices, and saves minutes and present or absent for every enrolled student.
 3. **Present** means in the meeting for at least the share of the class set in **Settings → Policies → Count a student present after** (50% by default).
 4. Instructors open **Sessions → Attendance by class → a class** to see each student, press **Sync from Zoom** to run it at once, and mark anyone present or absent. A mark made by hand is never changed by a later sync.
@@ -493,7 +493,6 @@ The code reads every environment-specific value from environment variables. No s
 
 ### 15.3 Items that stay the same
 
-- `vercel.json` (daily job path and time).
 - `package.json` scripts. The `dev` script's port 3100 applies only to local development.
 - The sign-in redirect: the application builds it from the address in the browser (`location.origin`), so it follows the live domain automatically.
 - Email address examples in the interface (`name@gmail.com`) are placeholders for users and need no change.
