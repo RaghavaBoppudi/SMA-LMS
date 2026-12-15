@@ -4,10 +4,16 @@
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { markSeen, type Result } from "@/lib/actions";
 import { I } from "./ui";
+
+/** Inside a Link: marks it at once when clicked, until the new page is ready. */
+export function LinkBusy() {
+  const { pending } = useLinkStatus();
+  return <span className="lb" data-on={pending || undefined} aria-hidden="true" />;
+}
 
 // ---------------- toasts ----------------
 type ToastMsg = { msg: string; icon?: string; link?: { href: string; label: string } };

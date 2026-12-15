@@ -49,7 +49,7 @@ Everything that was set up for the temporary domain and must be repeated or chan
 | 23 | Zoom | Server-to-Server app | Testing app | SMATech's account; same scopes | 12 | |
 | 24 | Portal | First administrator | Exists | Sign in once, then run `set-first-admin.sql` | 11.1 | |
 | 25 | Portal | Policies in Settings | As set during testing | Enter again: attendance percentage, join window and the rest | 11.2 | |
-| 26 | Portal | Staff, courses and Zoom links | Test records | Invite real staff; create real courses | 13.1 | |
+| 26 | Portal | Staff, courses and Zoom links | Test records | Invite real staff; create real courses | 14.1 | |
 
 ## 4. Environment variables in Vercel
 
@@ -77,6 +77,12 @@ No source code needs editing for the domain. `vercel.json` (line 21) is the only
 | 37 | Repository made private. On Vercel Pro, everyone who commits must be a member of the Vercel team | |
 | 38 | Secrets exist only in Vercel and the password manager | |
 | 39 | Two-step verification on every owner account | |
+| 39a | Two-step verification made compulsory in GitHub, Vercel and Supabase (guide 13.2) | |
+| 39b | Supabase: SSL enforced, network restricted, `private` schema not exposed, session timeouts set, Security Advisor clear (13.4) | |
+| 39c | Vercel: secrets stored as **Secret**, Standard Protection on, sign-in rate limit and bot protection set (13.5) | |
+| 39d | GitHub: Dependabot and secret scanning on, branch rule active (13.6) | |
+| 39e | Domain: DNSSEC and transfer lock on; DMARC tightened after two weeks (13.7) | |
+| 39f | Every check in guide section 13.11 passes | |
 
 ## 6. After the switch
 

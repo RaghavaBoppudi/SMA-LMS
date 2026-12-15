@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Hd } from "@/components/PageHeader";
 import { notFound, redirect } from "next/navigation";
 import { courseBadges, courseFor, getViewer } from "@/lib/queries";
-import { ActBtn, MarkSeen } from "@/components/client";
+import { ActBtn, LinkBusy, MarkSeen } from "@/components/client";
 import { Banner, Empty } from "@/components/ui";
 import { requestEnrollment, withdrawRequest } from "@/lib/actions";
 import { fmtRange } from "@/lib/format";
@@ -56,7 +56,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       <nav className="tabs" aria-label="Course">
         {tabs.map(([k, l]) => (
           <Link key={k} href={`/courses/${c.id}${k === "home" ? "" : "/" + k}`} aria-current={k === tab ? "page" : undefined}>
-            {l}{count(k) > 0 && <span className="nb" aria-label={`${count(k)} new`}>{count(k) > 99 ? "99+" : count(k)}</span>}
+            {l}{count(k) > 0 && <span className="nb" aria-label={`${count(k)} new`}>{count(k) > 99 ? "99+" : count(k)}</span>}<LinkBusy />
           </Link>
         ))}
       </nav>

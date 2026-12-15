@@ -16,9 +16,8 @@ export type Viewer = Profile & { email: string; phone: string | null };
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const db = await getDb();
   if (!db.uid) return null;
-  const [p] = await db.select("profiles", { id: db.uid });
+  const [[p], c] = await Promise.all([db.select("profiles", { id: db.uid }), db.myContact()]);
   if (!p) return null;
-  const c = await db.myContact();
   return { ...p, email: c?.email ?? "", phone: c?.phone ?? null };
 });
 
@@ -222,8 +221,10 @@ export async function studentAssignment(v: Viewer, id: string) {
     db.select("rubric_criteria", { assignment_id: id }),
     db.select("submissions", { assignment_id: id, student_id: v.id }),
   ]);
-  const files = sub ? await db.select("submission_files", { submission_id: sub.id }) : [];
-  const [grade] = sub ? await db.select("grades", { submission_id: sub.id }) : [];
+  const [files, [grade]] = await Promise.all([
+    sub ? db.select("submission_files", { submission_id: sub.id }) : [],
+    sub ? db.select("grades", { submission_id: sub.id }) : [],
+  ]);
   return {
     assignment: a, course, rubric: rubric.sort((x, y) => x.position - y.position), submission: sub?.current_version ? sub : null,
     files: files.filter((f) => sub && f.version === sub.current_version && f.check_status === "ok" && !f.deleted_at),
@@ -289,11 +290,13 @@ export async function instructorHome(v: Viewer) {
 // ---------------- the shared course page ----------------
 export async function courseFor(v: Viewer, id: string) {
   const db = await getDb();
-  const [c] = await db.select("courses", { id });
+  const [[c], [en]] = await Promise.all([
+    db.select("courses", { id }),
+    v.role === "student" ? db.select("enrollments", { course_id: id, student_id: v.id }) : [],
+  ]);
   if (!c) return null;
   const [card] = await cards(db, [c]);
   const teaches = v.role === "admin" || c.instructor_id === v.id;
-  const [en] = v.role === "student" ? await db.select("enrollments", { course_id: id, student_id: v.id }) : [];
   const enrolled = en?.status === "approved";
   return { course: card, teaches, adminView: v.role === "admin" && c.instructor_id !== v.id, enrolled, enrollment: en ?? null };
 }

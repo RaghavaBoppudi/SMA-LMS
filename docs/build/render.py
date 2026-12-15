@@ -13,7 +13,7 @@ body = markdown.markdown(text, extensions=["tables", "fenced_code", "md_in_html"
 for i, b in enumerate(blocks):
     body = body.replace(f"<p>MERMAIDBLOCK{i}</p>", f'<pre class="mermaid">{html.escape(b)}</pre>')
 css = (pathlib.Path(__file__).parent / "print.css").read_text()
-page = f"""<!doctype html><html><head><meta charset="utf-8"><title>{html.escape(title)}</title><style>{css}</style>
+page = f"""<!doctype html><html><head><meta charset="utf-8"><base href="{src.resolve().parent.as_uri()}/"><title>{html.escape(title)}</title><style>{css}</style>
 <script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
 mermaid.initialize({{ startOnLoad: false, theme: "neutral", fontFamily: "Helvetica, Arial, sans-serif", flowchart: {{ useMaxWidth: true }}, sequence: {{ useMaxWidth: true }} }});

@@ -21,3 +21,9 @@ a.row,a.ni,.tabs a,.seg a,.tabbar a,.chip{color:inherit}
 @media(max-width:600px){.rowx .actions{padding-left:18px}}
 /* tabs scroll sideways on a phone instead of overlapping */
 .tabs>*{flex:none}
+/* instant feedback on a click: page placeholder, and a line under the clicked tab */
+.pageload{display:flex;flex-direction:column;gap:12px}
+.pageload i{display:block;border-radius:12px;background:var(--fill);animation:pl 1.2s ease-in-out infinite alternate}
+@keyframes pl{to{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.pageload i{animation:none}}
+.tabs a:has(.lb[data-on]){color:var(--ink);border-bottom-color:var(--acc)}

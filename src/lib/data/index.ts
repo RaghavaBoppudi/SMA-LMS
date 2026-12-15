@@ -18,8 +18,9 @@ export const getDb = cache(async (): Promise<Db> => {
   const { createClient } = await import("@/lib/supabase/server");
   const { supabaseDb } = await import("./supabase");
   const sb = await createClient();
-  const { data } = await sb.auth.getUser();
-  return supabaseDb(sb, data.user?.id ?? null);
+  // Verified signature, checked locally. Postgres checks the same token again on every query.
+  const { data } = await sb.auth.getClaims();
+  return supabaseDb(sb, data?.claims.sub ?? null);
 });
 
 export { DbError } from "./db";
