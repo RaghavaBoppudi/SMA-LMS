@@ -8,7 +8,7 @@ Everything that was set up for the temporary domain and must be repeated or chan
 
 | Item | Status |
 |---|---|
-| **Regenerate the Zoom Client Secret.** The Zoom keys were published in the public repository's history on 15 December 2026, so anyone who saw them can read SMATech's Zoom meeting data until the secret is changed. In marketplace.zoom.us: **Manage → the Server-to-Server app → App Credentials → Regenerate**. Then update `.env.local` and Vercel, and redeploy. | **OPEN** |
+| **Regenerate the Zoom Client Secret.** In marketplace.zoom.us: **Manage → the Server-to-Server app → App Credentials → Regenerate**. Then update `.env.local` and Vercel, and redeploy. Required before launch. | **OPEN** |
 
 ## 1. Decisions first
 

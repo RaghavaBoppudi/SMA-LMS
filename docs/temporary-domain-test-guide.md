@@ -16,7 +16,7 @@ Follow the steps in order. Steps 1 to 6 take about an hour, plus the time DNS ne
 ## 2. Step 1: Before deploying
 
 1. **Database update.** In Supabase **SQL Editor**, paste all of `supabase/migrations/0010_manage_assignments.sql` and click **Run**. Without it, deleting an assignment fails and editing a graded one can disconnect its scores.
-2. **Zoom secret (flagged).** The Zoom app's keys were published in the repository history. By decision, the current keys are used during this test, and the Client Secret is regenerated as soon as the test ends. It is item 1 of the checklist.
+2. **Zoom secret (flagged).** The current Zoom keys are used during this test only. Regenerate the Client Secret as soon as the test ends; it is the flag at the top of the checklist.
 3. **Secrets stay in two places only:** `.env.local` on the developer's computer, and Vercel. Never in `.env.example`, the repository or chat.
 
 ## 3. Step 2: Vercel
