@@ -45,7 +45,7 @@ Everything that was set up for the temporary domain and must be repeated or chan
 | 19 | Resend | Verified domain | `<temp-domain>` | `<domain>` | 9.1 | |
 | 20 | Vercel | Project and domain | Hobby project | SMATech team; attach `<app-host>` | 6, 10.3 | |
 | 21 | `vercel.json` | Attendance job | `30 19 * * *` (daily) | `15 * * * *` (hourly) | 10.4 | |
-| 22 | DNS | Records | Vercel, Resend and DMARC on `<temp-domain>` | The same kinds on `<domain>`, with the new values shown by each service | 4.3 | |
+| 22 | DNS (Cloudflare) | Records | Vercel, Resend and DMARC on `<temp-domain>`, all **DNS only** (grey cloud) | The same kinds on `<domain>`, with the new values shown by each service. If Cloudflare manages it too, use **DNS only** again | 4.3 | |
 | 23 | Zoom | Server-to-Server app | Testing app | SMATech's account; same scopes | 12A | |
 | 24 | Portal | First administrator | Exists | Sign in once, then run `set-first-admin.sql` | 11.1 | |
 | 25 | Portal | Policies in Settings | As set during testing | Enter again: attendance percentage, join window and the rest | | |

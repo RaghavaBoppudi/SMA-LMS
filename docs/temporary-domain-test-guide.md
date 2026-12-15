@@ -46,7 +46,7 @@ Any later change to a variable takes effect only after **Deployments → Redeplo
 ## 4. Step 3: Connect the temporary domain
 
 1. Vercel → **Project → Settings → Domains → Add** `<temp-domain>`.
-2. Vercel shows a DNS record. Add exactly that record where the domain's DNS is managed. On Cloudflare, set it to **DNS only**.
+2. Vercel shows a DNS record. In Cloudflare, open the domain → **DNS → Records → Add record**, and enter exactly the type, name and value Vercel shows. Click the orange cloud so that it turns grey (**DNS only**). If an old record has the same name, edit or remove it. Keep Cloudflare's nameservers.
 3. Wait for **Valid Configuration**, then open `https://<temp-domain>`. The sign-in page should load over HTTPS.
 4. If both the bare domain and `www` are added, make one redirect to the other, and use the final one as `<temp-domain>` everywhere.
 
@@ -69,7 +69,7 @@ Any later change to a variable takes effect only after **Deployments → Redeplo
 Until a domain is verified, Resend delivers only to the Resend account owner's own address. This step is what makes invitations reach other people.
 
 1. Resend → **Domains → Add domain** → `<temp-domain>`.
-2. Add every DNS record Resend shows (SPF, MX and DKIM), then click **Verify** and wait for **Verified**.
+2. Add every DNS record Resend shows (SPF, MX and DKIM) in Cloudflare, with any cloud icon set to grey (**DNS only**), then click **Verify** and wait for **Verified**. Leave existing MX records on the main domain as they are.
 3. Optional, helps avoid spam folders: a TXT record named `_dmarc` with `v=DMARC1; p=none`.
 4. **API Keys → Create:** name `smelearn-temp`, permission **Sending access**. Add it in Vercel as `RESEND_API_KEY`.
 5. Confirm `EMAIL_FROM` uses `<temp-domain>`, then **Redeploy**.
