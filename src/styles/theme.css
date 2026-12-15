@@ -3,47 +3,53 @@
    Palette: cool slate (Neural Black, Deep Signal, Cognitive Slate,
    Neural Mist, Synapse White). To rebrand, change --accent (and
    --accent-dark for dark mode). Buttons, links, tints, hovers, focus
-   rings and gradients derive from them.
-   Dark is the default. Dark applies with <html data-theme="dark">.
+   rings and tints derive from them. Surfaces are flat: no gradients.
+   Light is the default. Dark applies with <html data-theme="dark">.
    ===================================================================== */
 
 :root {
   /* ---- Brand: change these ---------------------------------------- */
   --accent: #3d616d;          /* Cognitive Slate */
   --accent-dark: #7fa3ab;     /* the accent as it appears in dark mode */
-  --mist: #8da9ad;            /* Neural Mist: gradient mid-tone */
-  --haze: #dbeae5;            /* Synapse White: gradient light end */
-  --deep: #162329;            /* Deep Signal: gradient dark end */
+  --mist: #8da9ad;            /* Neural Mist */
+  --haze: #dbeae5;            /* Synapse White */
+  --deep: #162329;            /* Deep Signal */
   --void: #050808;            /* Neural Black */
 
   /* ---- Light palette ------------------------------------------------ */
   color-scheme: light;
   --on-accent: #ffffff;       /* text on accent fills (7:1 on slate) */
-  --bg: #eff3f1;              /* page: cool paper */
-  --card: #ffffff;
-  --card-hover: #f8faf9;
-  --card-press: #eff3f1;
+  --bg: #e4e9e8;              /* neumorphic: page and cards share one soft grey */
+  --card: #e4e9e8;
+  --card-hover: #e9eeed;
+  --card-press: #dbe1e0;
   --ink: #0f1a1e;
-  --ink-body: #2f3b3f;
-  --ink2: #5d6d71;
-  --ink3: #9badb0;
-  --line: #dde5e3;
-  --line2: #eaf0ee;
+  --ink-body: #26323a;
+  --ink2: #4b5a5f;            /* 5.6:1 on the surface */
+  --ink3: #6c7c80;            /* icons and chevrons only (3.6:1) */
+  --line: #cfd7d6;
+  --line2: #d8dfde;
   --line-strong: rgba(15, 26, 30, .18);
   --fill: rgba(61, 97, 109, .1);
   --fill2: rgba(61, 97, 109, .06);
   --fill-strong: rgba(61, 97, 109, .16);
 
-  /* Status colours come only from the reference palette.
-     "Done" uses the accent; "problem" uses Deep Signal, always with an icon and words. */
+  /* "Done" uses the accent; warnings and problems use red, always with an icon or words. */
   --green: var(--accent);
-  --red: var(--deep);
-  --on-red: var(--haze);
+  --red: #b42a35;             /* 5.5:1 on the surface, 6:1 under white text */
+  --on-red: #ffffff;
   --blue: var(--accent);
   --switch-on: var(--accent);
   --error: #b4232f;           /* the one colour outside the palette: errors only */
-  --knob: #ffffff;
-  --raised: #ffffff;          /* selected segment */
+  --knob: #f4f7f6;
+  --raised: var(--card);      /* selected segment */
+
+  /* Neumorphism: a light from the top left. Shadows are static; never animate them. */
+  --neu-hi: rgba(255, 255, 255, .9);
+  --neu-lo: rgba(46, 66, 73, .24);
+  --neu-lo-soft: rgba(46, 66, 73, .11);   /* containers: a much quieter lift than controls */
+  --neu-edge: rgba(15, 26, 30, .14);      /* the hairline that keeps buttons and fields crisp */
+  --inp-bg: #dfe5e4;
 
   /* Inverse surfaces: toasts, the demo bar */
   --inverse-bg: #162329;
@@ -58,9 +64,16 @@
   --shadow: 15, 26, 30;       /* rgb triplet used by the shadow tokens */
   --shadow-k: 1;
   --grain-opacity: .18;
-  --hero-btn: var(--void);    /* "Join session" on the gradient card */
-  --hero-btn-ink: var(--haze);
-  --hero-btn-fill: var(--deep);
+  /* The class and assignment cards on Home: a light card with a slate wash */
+  --hero-bg: var(--card);
+  --hero-ink: var(--ink);
+  --hero-ink2: var(--ink2);
+  --hero-when: var(--acc-ink);
+  --hero-edge: transparent;
+  --hero-late-bg: color-mix(in srgb, var(--red) 6%, var(--card));
+  --hero-late-when: var(--red);
+  --hero-btn: var(--accent);  /* "Join session" on the card */
+  --hero-btn-ink: var(--on-accent);
 
   /* Course dots and avatars: shades between Deep Signal and Cognitive Slate */
   --tag-1: var(--deep);
@@ -81,29 +94,35 @@
   color-scheme: dark;
   --accent: var(--accent-dark);
   --on-accent: #08100f;
-  --bg: #0a0f11;
-  --card: #111a1d;
-  --card-hover: #152125;
-  --card-press: #1a282c;
-  --ink: #e4eeeb;
-  --ink-body: #c3d0cd;
-  --ink2: #8da9ad;
-  --ink3: #5a6f73;
-  --line: #1f2e33;
-  --line2: #18252a;
+  --bg: #1f2224;               /* neumorphic: near-black, page and cards share it */
+  --card: #1f2224;
+  --card-hover: #24282a;
+  --card-press: #1a1d1f;
+  --ink: #eef2f1;
+  --ink-body: #cfd6d4;
+  --ink2: #a6b3b1;             /* 7.4:1 on the surface */
+  --ink3: #7d8a89;             /* icons and chevrons only (4:1) */
+  --line: #30353a;
+  --line2: #2a2e32;
   --line-strong: rgba(219, 234, 229, .22);
   --fill: rgba(141, 169, 173, .12);
   --fill2: rgba(141, 169, 173, .07);
   --fill-strong: rgba(141, 169, 173, .2);
 
   --green: var(--accent);
-  --red: var(--haze);
-  --on-red: var(--void);
+  --red: #ff8a8a;
+  --on-red: #1f1012;
   --blue: var(--accent);
   --switch-on: var(--accent);
   --error: #ff7b7b;
-  --knob: #ffffff;
-  --raised: #24363c;
+  --knob: #3a4044;
+  --raised: var(--card);
+
+  --neu-hi: rgba(255, 255, 255, .07);
+  --neu-lo: rgba(0, 0, 0, .55);
+  --neu-lo-soft: rgba(0, 0, 0, .3);
+  --neu-edge: rgba(255, 255, 255, .1);
+  --inp-bg: #1b1e20;
 
   --inverse-bg: #1c2b30;
   --inverse-ink: #e4eeeb;
@@ -117,11 +136,15 @@
   --shadow: 0, 0, 0;
   --shadow-k: 2.4;
   --grain-opacity: .22;
-  --hero-btn: var(--haze);
-  --hero-btn-ink: var(--void);
-  --hero-btn-fill: #ffffff;
-  /* calmer hero in the dark: no bright end */
-  --grad-hero: linear-gradient(100deg, var(--void) 0%, var(--deep) 40%, color-mix(in oklab, var(--accent) 55%, var(--deep)) 82%, color-mix(in oklab, var(--accent) 80%, var(--deep)) 104%);
+  --hero-bg: var(--card);
+  --hero-ink: var(--ink);
+  --hero-ink2: var(--ink2);
+  --hero-when: var(--acc-ink);
+  --hero-edge: transparent;
+  --hero-late-bg: color-mix(in srgb, var(--red) 8%, var(--card));
+  --hero-late-when: var(--red);
+  --hero-btn: var(--accent);
+  --hero-btn-ink: var(--on-accent);
 
   --tag-1: var(--haze);
   --tag-2: color-mix(in oklab, var(--haze), var(--mist) 35%);
@@ -150,14 +173,15 @@
   --error-soft: color-mix(in srgb, var(--error) 12%, transparent);
   --chrome: color-mix(in srgb, var(--bg) 82%, transparent);
 
-  /* Gradients */
-  --grad-btn: linear-gradient(180deg, color-mix(in oklab, var(--accent), white 10%), var(--accent));
-  --grad-btn-fill: linear-gradient(90deg, var(--acc-hover), color-mix(in oklab, var(--acc-hover), var(--deep) 30%));
-  --grad-hero: linear-gradient(100deg, var(--void) 0%, var(--deep) 34%, var(--accent) 68%, var(--mist) 88%, var(--haze) 104%);
-  --grad-row: linear-gradient(90deg, var(--acc-soft), transparent 55%);
-  --grad-bar: linear-gradient(90deg, var(--accent), var(--mist));
-  --grad-page: radial-gradient(1200px 700px at 85% -10%, color-mix(in srgb, var(--mist) 28%, transparent), transparent 60%),
-               radial-gradient(900px 600px at -10% 110%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%);
+
+  /* Neumorphic depth: raised (out) and pressed (in), in three sizes */
+  /* Rule: anything you can click is raised (--neu-out-sm / -xs). Containers only get
+     --neu-surface, a faint lift, so they never read as buttons. Icons and badges are flat. */
+  --neu-surface: 3px 3px 8px var(--neu-lo-soft), -3px -3px 8px var(--neu-hi);
+  --neu-out-sm: 4px 4px 10px var(--neu-lo), -4px -4px 10px var(--neu-hi);
+  --neu-out-xs: 2px 2px 5px var(--neu-lo), -2px -2px 5px var(--neu-hi);
+  --neu-in: inset 4px 4px 9px var(--neu-lo), inset -4px -4px 9px var(--neu-hi);
+  --neu-in-sm: inset 2px 2px 5px var(--neu-lo), inset -2px -2px 5px var(--neu-hi);
 
   --sh1: none;
   --sh2: 0 2px 6px rgba(var(--shadow), calc(.04 * var(--shadow-k))), 0 12px 32px -8px rgba(var(--shadow), calc(.12 * var(--shadow-k)));

@@ -38,7 +38,7 @@ export function Toaster() {
     <div className="toasts" aria-live="polite">
       {t && (
         <div className={`toast${t.in ? " in" : ""}`}>
-          <I n={t.icon ?? "checkmark_circle_fill"} />
+          <I n={t.icon ?? "checkmark_circle"} />
           <span>{t.msg}</span>
           {t.link && <a href={t.link.href} style={{ color: "var(--inverse-acc)", fontWeight: 600 }}>{t.link.label}</a>}
         </div>
@@ -98,7 +98,7 @@ export function Sheet({ title, ok, onOk, onClose, children, danger, disabled, bu
           <button className="btn t" type="button" onClick={onClose}>Cancel</button>
           <b>{title}</b>
           <button className={`btn ${danger ? "dd" : "p"} sm`} type="button" onClick={onOk} disabled={disabled || busy}>
-            {busy ? <span className="spin" /> : ok}
+            <BusyLabel busy={busy}>{ok}</BusyLabel>
           </button>
         </div>
         <div className="sb">{children}</div>
@@ -130,7 +130,7 @@ export function DeleteWarning({ title, items, keeps, onOk, onClose }: { title: s
       <div className="sheet alert" role="alertdialog" aria-modal="true" aria-label={title}>
         <div className="sb" style={{ textAlign: "left" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#e5484d", fontWeight: 600, marginBottom: 6 }}>
-            <I n="exclamationmark_triangle_fill" /> Warning
+            <I n="exclamationmark_triangle" /> Warning
           </div>
           <h3 style={{ textAlign: "left" }}>{title}</h3>
           <p style={{ margin: "6px 0 4px" }}>This permanently deletes:</p>
@@ -152,9 +152,14 @@ export function DeleteWarning({ title, items, keeps, onOk, onClose }: { title: s
 }
 
 type Trigger = { label: ReactNode; cls?: string; icon?: string; aria?: string };
+/** A button's label that keeps its width while busy: the spinner sits on top instead of replacing it. */
+const BusyLabel = ({ busy, children }: { busy?: boolean; children: ReactNode }) => (
+  <><span className={busy ? "lbl hide" : "lbl"}>{children}</span>{busy && <span className="spin abs" />}</>
+);
+
 const TriggerBtn = ({ t, onClick, busy }: { t: Trigger; onClick: () => void; busy?: boolean }) => (
   <button type="button" className={`btn ${t.cls ?? "p"}`} onClick={onClick} aria-label={t.aria} disabled={busy}>
-    {busy ? <span className="spin" /> : <>{t.icon && <I n={t.icon} />}{t.label}</>}
+    <BusyLabel busy={busy}>{t.icon && <I n={t.icon} />}{t.label}</BusyLabel>
   </button>
 );
 
@@ -210,7 +215,7 @@ export function ActBtn({ action, label, cls = "p", icon, confirm, go, disabled }
   return (
     <>
       <button type="button" className={`btn ${cls}`} disabled={disabled || pending} onClick={() => (confirm ? setAsk(true) : run())}>
-        {pending ? <span className="spin" /> : <>{icon && <I n={icon} />}{label}</>}
+        <BusyLabel busy={pending}>{icon && <I n={icon} />}{label}</BusyLabel>
       </button>
       {ask && confirm && <Confirm {...confirm} onOk={run} onClose={() => setAsk(false)} />}
     </>
@@ -238,15 +243,15 @@ export function Switch({ on, label, action }: { on: boolean; label: string; acti
 export function SelectSave({ value, options, action, label, style }: { value: string; options: [string, string][]; action: (v: string) => Promise<Result>; label: string; style?: React.CSSProperties }) {
   const { act } = useAct();
   return (
-    <select className="inp" aria-label={label} defaultValue={value} style={{ height: 34, width: "auto", fontSize: 14, ...style }} onChange={(e) => act(() => action(e.target.value))}>
+    <select className="inp sm" aria-label={label} defaultValue={value} style={style} onChange={(e) => act(() => action(e.target.value))}>
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
 }
 
 export function ThemeSeg() {
-  const [pref, setPref] = useState<string>("dark");
-  useEffect(() => { try { setPref(localStorage.getItem("smelearn-theme") || "dark"); } catch {} }, []);
+  const [pref, setPref] = useState<string>("light");
+  useEffect(() => { try { setPref(localStorage.getItem("smelearn-theme") || "light"); } catch {} }, []);
   const set = (v: string) => {
     setPref(v);
     try { localStorage.setItem("smelearn-theme", v); } catch {}
@@ -340,12 +345,13 @@ export function MarkSeen({ courseId, sections }: { courseId: string; sections: (
   return null;
 }
 
-/** Live label for a class: "Starting in 8 minutes", "Live now", or the fallback; refreshes every 20 seconds. */
+/** Live label for a class: "Starting in 8 minutes", "Started 5 minutes ago", or the fallback; refreshes every 20 seconds. */
 export function SessionWhen({ start, minutes, fallback }: { start: string; minutes: number; fallback: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(t); }, []);
   const s = Date.parse(start), e = s + minutes * 60_000;
-  const label = now >= e ? "Ended" : now >= s ? "Live now" : s - now < 60 * 60_000 ? `Starting in ${Math.max(1, Math.ceil((s - now) / 60_000))} minute${Math.ceil((s - now) / 60_000) === 1 ? "" : "s"}` : fallback;
+  const ago = Math.floor((now - s) / 60_000), until = Math.max(1, Math.ceil((s - now) / 60_000));
+  const label = now >= e ? "Ended" : now >= s ? (ago < 1 ? "Started just now" : `Started ${ago} minute${ago === 1 ? "" : "s"} ago`) : s - now < 60 * 60_000 ? `Starting in ${until} minute${until === 1 ? "" : "s"}` : fallback;
   const live = label !== fallback || fallback === "Today";
   return <div className="when">{live && label !== "Ended" ? <span className="live" /> : null}{label}</div>;
 }
@@ -356,15 +362,16 @@ export function ZoomLink({ href, label }: { href: string; label: string }) {
 }
 
 /**
- * Shows the Join button only while joining is open: from `openMin` minutes before
- * the start until the end. Before that a disabled "Opens … before start" button;
- * after the end, nothing. The server enforces the same window.
+ * Shows its children only while joining is open: from `openMin` minutes before
+ * the start until the end. Before that it shows `before` (or nothing); after the
+ * end, nothing. It flips over by itself while the page stays open. The server
+ * enforces the same window.
  */
-export function JoinGate({ start, minutes, openMin, children }: { start: string; minutes: number; openMin: number; children: ReactNode }) {
+export function JoinGate({ start, minutes, openMin, before = null, children }: { start: string; minutes: number; openMin: number; before?: ReactNode; children: ReactNode }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
   const s = Date.parse(start), opens = s - openMin * 60_000, e = s + minutes * 60_000;
   if (now > e) return null;
-  if (now < opens) return <button type="button" className="btn s l" disabled title={`Joining opens ${openMin} minutes before the class starts`}><I n="lock_fill" />Opens {openMin} min before start</button>;
+  if (now < opens) return <>{before}</>;
   return <>{children}</>;
 }

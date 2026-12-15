@@ -29,9 +29,9 @@ export function OnboardForm({ name, email, phone, tz }: { name: string; email: s
   return (
     <form ref={form} className="form card pad" noValidate onSubmit={submit}>
       <Fl label="Full name" name="name"><input className="inp" name="name" defaultValue={name} autoComplete="name" /></Fl>
-      <Fl label="Email" hint="From your Google account."><input className="inp" readOnly value={email} /></Fl>
+      <Fl label="Email"><input className="inp" readOnly value={email} /></Fl>
       <Fl label="Phone or WhatsApp" opt name="phone"><input className="inp" name="phone" inputMode="tel" placeholder="+1 555 014 2299" defaultValue={phone} /></Fl>
-      <Fl label="Time zone" hint="Session times are shown in this time zone.">
+      <Fl label="Time zone">
         <select className="inp" name="tz" value={zone} onChange={(e) => setZone(e.target.value)}>
           {TIME_ZONES.map((z) => <option key={z.value} value={z.value}>{z.label} Time{z.value === detected ? " · detected" : ""}</option>)}
         </select>

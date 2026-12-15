@@ -23,7 +23,7 @@ export default async function Join({ params }: { params: Promise<{ id: string }>
   const [s] = await db.select("sessions", { id });
   return (
     <div className="wrapc">
-      <Empty ic="lock_fill" t="You can’t join yet" s={msg || "This class isn’t available."} />
+      <Empty ic="lock" t="You can’t join yet" s={msg || "This class isn’t available."} />
       {s && <p style={{ textAlign: "center" }}><Link href={`/courses/${s.course_id}/sessions`}>Back to sessions</Link></p>}
     </div>
   );

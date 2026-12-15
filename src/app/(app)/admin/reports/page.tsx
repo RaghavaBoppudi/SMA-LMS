@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, reportCourses } from "@/lib/queries";
-import { BtnLink, Hd, List, Pill, Row } from "@/components/ui";
+import { BtnLink, List, Pill, Row } from "@/components/ui";
 import { fmtRange } from "@/lib/format";
 
 export default async function Reports() {
@@ -9,7 +10,7 @@ export default async function Reports() {
   const cs = await reportCourses();
   return (
     <div className="wrapc">
-      <Hd t="Reports" s="Excel downloads. Student email addresses are never included." />
+      <Hd t="Reports" s="Excel downloads" />
       <List>
         <Row t="Everything" s="Courses, people, submissions, grades and attendance" ic="tray_full" ict="o" chev={false} rt={<BtnLink href="/api/export?course=all" cls="s sm">Download</BtnLink>} />
         {cs.map((c) => (
@@ -18,7 +19,7 @@ export default async function Reports() {
       </List>
       <h2>Backups</h2>
       <List>
-        <Row t="Supabase daily backups" s="Database backed up every day by Supabase · kept 7 days on the Pro plan" ic="checkmark_shield" ict="g" chev={false} rt={<Pill c="g">Managed</Pill>} />
+        <Row t="Supabase daily backups" s="Daily by Supabase" ic="checkmark_shield" ict="g" chev={false} rt={<Pill c="g">Managed</Pill>} />
       </List>
     </div>
   );

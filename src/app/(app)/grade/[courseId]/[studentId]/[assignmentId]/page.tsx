@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, gradingView } from "@/lib/queries";
 import { claimSubmission } from "@/lib/actions";
 import { readObject } from "@/lib/storage";
 import type { SubmissionFile } from "@/lib/data/types";
 import { TopBar } from "@/components/client";
-import { Banner, BtnLink, Empty, Hd, I, GradeBadge } from "@/components/ui";
+import { Banner, BtnLink, Empty, I, GradeBadge } from "@/components/ui";
 import { GradeForm, PreviewTabs } from "@/components/views/GradeForm";
 import { firstName, fmtSize, fmtWhen } from "@/lib/format";
 
@@ -36,8 +37,8 @@ async function preview(f: SubmissionFile) {
             const outs = (c.outputs ?? []).map((o) => o.ename ? `${o.ename}: ${o.evalue}` : joinSrc(o.text ?? o.data?.["text/plain"])).filter(Boolean).join("\n");
             return (
               <span key={i}>
-                <div className="cell"><small style={{ color: "var(--ink3)" }}>{c.cell_type === "code" ? `In [${c.execution_count ?? " "}]` : "Markdown"}</small>{"\n"}{joinSrc(c.source)}</div>
-                {outs && <div className="cell o"><small style={{ color: "var(--ink3)" }}>Out [{c.execution_count ?? " "}]</small>{"\n"}{outs}</div>}
+                <div className="cell"><small style={{ color: "var(--ink2)" }}>{c.cell_type === "code" ? `In [${c.execution_count ?? " "}]` : "Markdown"}</small>{"\n"}{joinSrc(c.source)}</div>
+                {outs && <div className="cell o"><small style={{ color: "var(--ink2)" }}>Out [{c.execution_count ?? " "}]</small>{"\n"}{outs}</div>}
               </span>
             );
           })}
@@ -75,14 +76,13 @@ export default async function GradePage({ params }: { params: Promise<{ courseId
 
   return (
     <div className="wrapc">
-      <TopBar back={back} title={student.full_name} />
-      <Hd t={student.full_name} s={`${a.title} · submitted ${fmtWhen(s.submitted_at!, IST)}${s.is_late ? " · late" : ""}`} eye={d.course.name} />
+      <Hd back={back} t={student.full_name} s={`${a.title} · submitted ${fmtWhen(s.submitted_at!, IST)}${s.is_late ? " · late" : ""}`} eye={d.course.name} />
       {held ? <Banner icon="lock">{d.heldBy || "Another grader"} has this open. You can look, but wait for them to finish before grading.</Banner>
-        : !d.teaches ? <div className="hold"><I n="lock_fill" /> Other graders can’t open this while you have it.</div>
+        : !d.teaches ? <div className="hold"><I n="lock" /> Other graders can’t open this while you have it.</div>
         : g?.status === "draft" ? <Banner>Draft from {d.gradedBy}. Approve it to release it to {stu}, or change the scores first.</Banner>
         : approved ? <Banner icon="checkmark_seal">Released to {stu}. Changing it sends them the new grade.</Banner> : null}
       <div className="gv">
-        {tabs.length ? <PreviewTabs tabs={tabs} /> : <Empty ic="doc" t="No files" s="This submission has no files that passed checks." />}
+        {tabs.length ? <PreviewTabs tabs={tabs} /> : <Empty ic="doc" t="No files" />}
         {held || (!d.teaches && approved) ? (
           <div className="card pad"><p style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>{approved ? <>Released grade <GradeBadge score={g!.score} points={a.points} /></> : "Grading is locked while another grader has it."}</p></div>
         ) : (

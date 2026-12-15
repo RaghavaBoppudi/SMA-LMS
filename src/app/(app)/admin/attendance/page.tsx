@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { Hd } from "@/components/PageHeader";
 import { redirect } from "next/navigation";
 import { adminAttendance, getViewer } from "@/lib/queries";
-import { BtnLink, Empty, Hd, List, Pill, Row } from "@/components/ui";
+import { BtnLink, Empty, List, Pill, Row } from "@/components/ui";
 import { AttCell } from "@/components/views/course-tabs";
 import { fmtDay, fmtRange, fmtTime, plural } from "@/lib/format";
 
@@ -54,7 +55,7 @@ export default async function AdminAttendance({ searchParams }: { searchParams: 
 
   return (
     <div className="wrapc">
-      <Hd t="Attendance" s="Per batch and per student. Counts classes held (not cancelled) once attendance is recorded from Zoom or by the instructor." />
+      <Hd t="Attendance" />
       <div className="actions right" style={{ margin: "-12px 0 16px" }}><BtnLink href="/api/export?course=all" cls="s" icon="arrow_down_doc">Export all</BtnLink></div>
       {rows.length ? (
         <div className="tw">

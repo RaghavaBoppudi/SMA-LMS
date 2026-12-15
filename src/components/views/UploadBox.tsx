@@ -82,7 +82,7 @@ export function UploadBox({ assignmentId, types, maxMb, late, replacing, onCance
         </div>
       )}
       <div className="actions right mt2">
-        {late && <span className="note" style={{ margin: "0 auto 0 0" }}>The due date has passed. This will be marked late.</span>}
+        {late && <span className="note" style={{ margin: "0 auto 0 0" }}>Marked late</span>}
         {replacing && onCancel && <button type="button" className="btn t" onClick={() => router.replace(onCancel, { scroll: false })}>Cancel</button>}
         <button type="button" className="btn p" disabled={busy || !staged.length || bad} onClick={submit}>
           {busy ? <span className="spin" /> : late ? "Submit late" : replacing ? "Replace submission" : "Submit"}

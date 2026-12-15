@@ -13,7 +13,7 @@ export function PreviewTabs({ tabs }: { tabs: { name: string; href: string; node
   return (
     <div className="prev">
       <div className="ph" style={{ alignItems: "center" }}>
-        {tabs.map((t, j) => <button key={j} type="button" className="chip" aria-pressed={i === j} onClick={() => setI(j)}>{t.name}</button>)}
+        <div className="seg" role="group" aria-label="Files">{tabs.map((t, j) => <button key={j} type="button" aria-pressed={i === j} onClick={() => setI(j)}>{t.name}</button>)}</div>
         {tabs[i] && <a className="btn s sm" href={tabs[i].href} download style={{ marginLeft: "auto", flexShrink: 0 }}><i className="f7-icons" aria-hidden="true">arrow_down_circle</i> Download</a>}
       </div>
       {tabs[i]?.node}
@@ -70,7 +70,6 @@ export function GradeForm({ submissionId, rubric, initial, feedback, student, te
           {pending ? <span className="spin" /> : teaches ? (isDraft ? "Approve and release" : "Grade and release") : isDraft ? "Update and resend" : "Send for approval"}
         </button>
       </div>
-      <p className="note" style={{ textAlign: "center" }}>{teaches ? "The student is emailed when you release it." : "Your instructor approves it before the student sees it."}</p>
     </div>
   );
 }

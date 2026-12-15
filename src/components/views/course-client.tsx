@@ -111,9 +111,9 @@ export function AssignmentSheet({ courseId, graders }: { courseId: string; grade
               <div className="list">
                 {rub.map((r, i) => (
                   <div className="rub" key={i}>
-                    <input className="inp" style={{ height: 36, fontSize: 15 }} value={r.label} placeholder="Criterion" aria-label="Criterion name"
+                    <input className="inp sm" style={{ width: "100%" }} value={r.label} placeholder="Criterion" aria-label="Criterion name"
                       onChange={(e) => setRub(rub.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-                    <input className="inp" style={{ height: 36, width: 72, textAlign: "center", fontSize: 15 }} value={r.pts} inputMode="numeric" aria-label="Points"
+                    <input className="inp sm" style={{ width: 72, textAlign: "center" }} value={r.pts} inputMode="numeric" aria-label="Points"
                       onChange={(e) => setRub(rub.map((x, j) => (j === i ? { ...x, pts: e.target.value.replace(/[^0-9.]/g, "") } : x)))} />
                     <button type="button" className="btn d sm" aria-label="Remove criterion" disabled={rub.length < 2} onClick={() => setRub(rub.filter((_, j) => j !== i))}><I n="minus_circle" /></button>
                   </div>
@@ -172,11 +172,11 @@ export function RequestsPicker({ seatsLeft, seats, requests }: { seatsLeft: numb
   const decide = (approve: boolean) => act(() => A.decideEnrollment(sel, approve), { then: () => setSel([]) });
   return (
     <>
-      <div className="banner n"><I n="person_2" /><span>{seatsLeft} of {seats} seats left{over && <> · <b style={{ color: "var(--error)" }}>You’ve selected more students than there are seats.</b></>}</span></div>
+      <div className="banner n"><I n="person_2" /><span>{seatsLeft} of {seats} seats left{over && <> · <b style={{ color: "var(--error)" }}>More selected than seats</b></>}</span></div>
       <div className="list">
         {requests.map((r) => (
           <label key={r.id} className="row ic" style={{ cursor: "pointer" }}>
-            <input type="checkbox" checked={sel.includes(r.id)} onChange={() => setSel(sel.includes(r.id) ? sel.filter((x) => x !== r.id) : [...sel, r.id])} style={{ width: 20, height: 20, accentColor: "var(--acc)" }} />
+            <input type="checkbox" checked={sel.includes(r.id)} onChange={() => setSel(sel.includes(r.id) ? sel.filter((x) => x !== r.id) : [...sel, r.id])} />
             <Av n={r.name} size={32} />
             <span className="tx"><span className="t1" style={{ display: "block" }}>{r.name}</span><span className="t2" style={{ display: "block" }}>{r.sub}</span></span>
           </label>

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { adminOverview, getViewer } from "@/lib/queries";
-import { Empty, Hd, List, Row, SecH } from "@/components/ui";
+import { Empty, List, Row, SecH } from "@/components/ui";
 import { ResendBtn } from "@/components/views/admin-client";
 import { fmtLongDate, fmtToday, relTime } from "@/lib/format";
 
@@ -25,9 +26,9 @@ export default async function AdminOverview() {
               ic="envelope" ict="o" chev={false} rt={<ResendBtn id={i.id} />} />
           ))}
           {o.noGrader > 0 && <Row t={`${o.noGrader} assignment${o.noGrader > 1 ? "s have" : " has"} no grader`} s="Its instructor grades it alone" ic="person_crop_circle_badge_checkmark" ict="o" chev={false} />}
-          {o.stuck > 0 && <Row t={`${o.stuck} email${o.stuck > 1 ? "s" : ""} not sent`} s="Check the email settings. Unsent emails are retried after each new action and by the daily job." ic="exclamationmark_triangle" ict="o" chev={false} />}
+          {o.stuck > 0 && <Row t={`${o.stuck} email${o.stuck > 1 ? "s" : ""} not sent`} s="Check the email settings" ic="exclamationmark_triangle" ict="o" chev={false} />}
         </List>
-      ) : <Empty ic="checkmark_circle" t="Nothing needs you" s="Invites and setup problems would appear here." />}
+      ) : <Empty ic="checkmark_circle" t="Nothing needs you" />}
     </div>
   );
 }
