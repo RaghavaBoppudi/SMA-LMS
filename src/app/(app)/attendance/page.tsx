@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, myAttendanceAll } from "@/lib/queries";
-import { Empty, Hd, List, Pill, Row } from "@/components/ui";
+import { Empty, List, Pill, Row } from "@/components/ui";
 import { AttCell } from "@/components/views/course-tabs";
 import { fmtDay, fmtTime, tzLabel } from "@/lib/format";
 
@@ -12,11 +13,11 @@ export default async function AttendancePage() {
   const tz = v.time_zone;
   return (
     <div className="wrapc">
-      <Hd t="Attendance" s={`Read from Zoom after each class. Join signed in to Zoom as ${v.email} so you’re counted.`} />
+      <Hd t="Attendance" s={`Join Zoom as ${v.email} to be counted`} />
       {all.length ? all.map(({ course: c, stat, classes }) => (
         <section key={c.id}>
           <h2 style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "space-between" }}>{c.name} <AttCell a={stat} /></h2>
-          <p className="note" style={{ marginTop: -6 }}>{stat.pct == null ? "No attendance recorded yet." : `You attended ${stat.present} of ${stat.held} classes held.`} Cancelled classes don’t count.</p>
+          <p className="note" style={{ marginTop: -6 }}>{stat.pct == null ? "Nothing recorded yet" : `${stat.present} of ${stat.held} classes`}</p>
           {classes.length ? (
             <List>
               {classes.slice(0, 30).map(({ session: s, row, counted }) => {
@@ -25,14 +26,14 @@ export default async function AttendancePage() {
                 return (
                   <Row key={s.id} t={`${fmtDay(s.starts_at, tz)} · ${fmtTime(s.starts_at, tz)} ${tzLabel(tz)}`} chev={false}
                     s={[s.topic, cancelled && s.note ? s.note : null, row?.minutes ? `${row.minutes} min in class` : null].filter(Boolean).join(" · ")}
-                    ic={st === "present" ? "checkmark_circle_fill" : st === "absent" ? "xmark_circle" : cancelled ? "minus_circle" : "clock"} ict={st === "present" ? "g" : st === "absent" ? "r" : ""} dim={cancelled}
+                    ic={st === "present" ? "checkmark_circle" : st === "absent" ? "xmark_circle" : cancelled ? "minus_circle" : "clock"} ict={st === "present" ? "g" : st === "absent" ? "r" : ""} dim={cancelled}
                     rt={st === "present" ? <Pill c="g">Present</Pill> : st === "absent" ? <Pill c="r">Absent</Pill> : cancelled ? <Pill>Cancelled</Pill> : <Pill>Not recorded yet</Pill>} />
                 );
               })}
             </List>
-          ) : <Empty ic="calendar" t="No classes held yet" s="Your attendance appears here after each class." />}
+          ) : <Empty ic="calendar" t="No classes held yet" />}
         </section>
-      )) : <Empty ic="person_crop_circle_badge_checkmark" t="No courses yet" s="Attendance shows here once you’re in a course." />}
+      )) : <Empty ic="person_crop_circle_badge_checkmark" t="No courses yet" />}
     </div>
   );
 }

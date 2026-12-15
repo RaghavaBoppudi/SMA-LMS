@@ -1,8 +1,9 @@
 import { notFound, redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, submissionsFor } from "@/lib/queries";
 import { approveGrades } from "@/lib/actions";
-import { ActBtn, TopBar } from "@/components/client";
-import { Empty, Hd, List, Pill, Row, Seg, GradeBadge } from "@/components/ui";
+import { ActBtn } from "@/components/client";
+import { Empty, List, Pill, Row, Seg, GradeBadge } from "@/components/ui";
 import { GradersSheet } from "@/components/views/GradersSheet";
 import { fmtDue, fmtWhen } from "@/lib/format";
 
@@ -31,8 +32,7 @@ export default async function SubmissionsPage({ params, searchParams }: { params
 
   return (
     <div className="wrapc">
-      <TopBar back={{ href: `/courses/${c.id}/assignments`, label: c.name }} title={a.title} />
-      <Hd t={a.title} s={`Due ${fmtDue(a.due_at, IST)} IST · ${a.points} points`} eye={c.name} />
+      <Hd back={{ href: `/courses/${c.id}/assignments`, label: c.name }} t={a.title} s={`Due ${fmtDue(a.due_at, IST)} IST · ${a.points} points`} eye={c.name} />
       <List>
         <Row t="Graders" s={d.graders.map((g) => g.name).join(", ") || "Only you"} ic="person_crop_circle_badge_checkmark" chev={false}
           rt={c.status !== "closed" ? <GradersSheet assignmentId={a.id} all={d.courseGraders} current={d.graders.map((g) => g.id)} /> : null} />
@@ -52,7 +52,7 @@ export default async function SubmissionsPage({ params, searchParams }: { params
               href={r.sub ? `/grade/${c.id}/${r.studentId}/${a.id}` : undefined} chev={!!r.sub} />
           ))}
         </List>
-      ) : <Empty ic="checkmark_circle" t="Nothing here" s="No students in this group." />}
+      ) : <Empty ic="checkmark_circle" t="No students here" />}
     </div>
   );
 }

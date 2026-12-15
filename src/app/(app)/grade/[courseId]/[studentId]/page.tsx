@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, graderStudent } from "@/lib/queries";
-import { TopBar } from "@/components/client";
-import { Hd, List, Pill, Row } from "@/components/ui";
-import { firstName, fmtDue, fmtWhen } from "@/lib/format";
+import { List, Pill, Row } from "@/components/ui";
+import { fmtDue, fmtWhen } from "@/lib/format";
 
 const IST = "Asia/Kolkata";
 
@@ -21,8 +21,7 @@ export default async function GraderStudentPage({ params }: { params: Promise<{ 
   };
   return (
     <div className="wrapc">
-      <TopBar back={{ href: `/grade/${courseId}`, label: d.course.name }} title={d.student.full_name} />
-      <Hd t={d.student.full_name} s={d.course.name} />
+      <Hd back={{ href: `/grade/${courseId}`, label: d.course.name }} t={d.student.full_name} s={d.course.name} />
       <List>
         {d.rows.map(({ assignment: a, sub, grade, state }) => {
           const open = state === "todo" || state === "draft";
@@ -33,7 +32,6 @@ export default async function GraderStudentPage({ params }: { params: Promise<{ 
           );
         })}
       </List>
-      <p className="note">Grades you send go to {d.instructor} for approval before {firstName(d.student.full_name)} sees them.</p>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, graderCourses } from "@/lib/queries";
-import { Empty, Hd, List, Pill, Row } from "@/components/ui";
+import { Empty, List, Pill, Row } from "@/components/ui";
 import { plural } from "@/lib/format";
 
 export default async function GraderHome() {
@@ -9,7 +10,7 @@ export default async function GraderHome() {
   const cs = await graderCourses();
   return (
     <div className="wrapc">
-      <Hd t="Courses" s="Pick a course, then a student" />
+      <Hd t="Courses" />
       {cs.length ? (
         <List>
           {cs.map(({ course: c, assignments, todo }) => (
@@ -17,7 +18,7 @@ export default async function GraderHome() {
               rt={todo ? <Pill c="o">{todo} to grade</Pill> : <Pill c="g">All graded</Pill>} href={`/grade/${c.id}`} />
           ))}
         </List>
-      ) : <Empty ic="book" t="No courses yet" s="An instructor adds you to an assignment, and its course appears here." />}
+      ) : <Empty ic="book" t="No courses yet" />}
     </div>
   );
 }

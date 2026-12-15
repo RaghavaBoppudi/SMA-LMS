@@ -6,7 +6,7 @@ Run these in the Supabase SQL Editor. Never edit `setup-new-project.sql` or `app
 
 | Order | File | When |
 |---|---|---|
-| 1 | `setup-new-project.sql` | Once, on the empty project. Contains migrations 0001 to 0008 and the four course domains, in one transaction. |
+| 1 | `setup-new-project.sql` | Once, on the empty project. Contains migrations 0001 to 0009 and the four course domains, in one transaction. |
 | 2 | `set-first-admin.sql` | After the first administrator has signed in once with Google. Replace `<smatech-admin-email>` first. |
 
 ## An existing project that already runs SMELearn
@@ -23,8 +23,9 @@ Run only the migrations it does not have yet, in number order.
 | `0006_class_schedule.sql` | Weekly class schedule that creates sessions automatically, cancelling one date or a range, Sessions counts; converts older courses' schedule text |
 | `0007_attendance.sql` | Attendance from Zoom: `attendance` table, Join-press record, manual marks, threshold setting, server-only roster and sync functions |
 | `0008_join_window.sql` | Join window: the Zoom link moves to `course_zoom` (instructor and admins only); `join_session` gives students the link only from 10 minutes before the start (admin setting) to the end, and records the press |
+| `0009_reschedule.sql` | A class moved by the instructor keeps its new time when the weekly schedule is saved again (`sessions.planned_at`) |
 
-New schema changes go in a new numbered file (0009 and on); then rerun `build-apply.mjs` so the one-paste scripts stay complete.
+New schema changes go in a new numbered file (0010 and on); then rerun `build-apply.mjs` so the one-paste scripts stay complete.
 
 ## Other files
 

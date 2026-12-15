@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Instrument_Sans } from "next/font/google";
 import { Toaster } from "@/components/client";
 import { DemoBar } from "@/components/DemoBar";
 import { isMock } from "@/lib/data";
@@ -7,6 +8,9 @@ import "@/styles/theme.css";
 import "@/styles/styles.css";
 import "@/styles/app.css";
 
+// Self-hosted, with a size-matched fallback, so text does not jump when the font arrives.
+const sans = Instrument_Sans({ subsets: ["latin"], variable: "--font-sans" });
+
 export const metadata: Metadata = { title: "SMELearn", description: "SMATech's course portal" };
 
 // Applies the saved theme before first paint (dark is the default).
@@ -14,10 +18,8 @@ const THEME = `try{var p=localStorage.getItem("smelearn-theme")||"dark";var d=p=
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" className={sans.variable} suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" />
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
       </head>
       <body>

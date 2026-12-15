@@ -49,10 +49,10 @@ export function relTime(iso: string) {
   return d === 1 ? "1 day ago" : `${d} days ago`;
 }
 
-/** "Starting in 10 minutes", "Today", "Tomorrow", or null when further out. */
-export function startsLabel(iso: string, tz: string) {
+/** "Live now" (until the class's length has passed), "Starting in 10 minutes", "Today", "Tomorrow", or null when further out. */
+export function startsLabel(iso: string, tz: string, minutes = 120) {
   const ms = Date.parse(iso) - Date.now();
-  if (ms < 0 && ms > -2 * 3600_000) return "Live now";
+  if (ms < 0 && ms > -minutes * 60_000) return "Live now";
   if (ms >= 0 && ms < 60 * 60_000) return `Starting in ${Math.max(1, Math.round(ms / 60_000))} minutes`;
   const day = (d: Date) => fmt(d, tz, { year: "numeric", month: "2-digit", day: "2-digit" });
   if (day(new Date(iso)) === day(new Date())) return "Today";

@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, graderCourse } from "@/lib/queries";
-import { TopBar } from "@/components/client";
-import { BtnLink, Empty, Hd, List, Pill, Row, Seg } from "@/components/ui";
+import { BtnLink, Empty, List, Pill, Row, Seg } from "@/components/ui";
 
 export default async function GraderCoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ gs?: string }> }) {
   const { courseId } = await params;
@@ -14,8 +14,7 @@ export default async function GraderCoursePage({ params, searchParams }: { param
   const list = gs === "all" ? d.students : todo;
   return (
     <div className="wrapc">
-      <TopBar back={{ href: "/grade", label: "Courses" }} title={d.course.name} />
-      <Hd t={d.course.name} s={`You grade: ${d.assignments.map((a) => a.title.split(":")[0]).join(", ")}`} />
+      <Hd back={{ href: "/grade", label: "Courses" }} t={d.course.name} s={`You grade: ${d.assignments.map((a) => a.title.split(":")[0]).join(", ")}`} />
       <div style={{ margin: "-8px 0 16px" }}>
         <Seg name="gs" cur={gs === "all" ? "all" : "todo"} base={`/grade/${courseId}`} opts={[["todo", `To grade (${todo.length})`], ["all", `All students (${d.students.length})`]]} />
       </div>
@@ -28,7 +27,7 @@ export default async function GraderCoursePage({ params, searchParams }: { param
           ))}
         </List>
       ) : (
-        <Empty ic="checkmark_circle" t="All caught up" s={`Nothing to grade in ${d.course.name} right now.`}>
+        <Empty ic="checkmark_circle" t="All caught up" s={undefined}>
           <BtnLink href={`/grade/${courseId}?gs=all`} cls="s">Show all students</BtnLink>
         </Empty>
       )}

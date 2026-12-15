@@ -39,7 +39,6 @@ export function InviteSheet() {
             <label className="fl"><span>Role</span>
               <select className="inp" name="role" defaultValue="instructor"><option value="instructor">Instructor</option><option value="grader">Grader</option></select>
             </label>
-            <p className="note" style={{ margin: 0 }}>Instructors and graders can only join by invite. Students sign up themselves and request a seat in a batch.</p>
             <button type="submit" hidden />
           </form>
         </Sheet>
@@ -99,7 +98,7 @@ export function PersonRow({ p, me }: { p: Person; me: string }) {
                     <button type="button" className="btn d" onClick={() => setAsk("delete")}>Delete account</button>
                   </div>
                 )}
-                {p.id === me && <small className="note" style={{ margin: 0 }}>To delete your own account, use Settings.</small>}
+                {p.id === me && <small className="note" style={{ margin: 0 }}>Delete your own account in Settings</small>}
               </>
             ) : (
               <div className="actions">

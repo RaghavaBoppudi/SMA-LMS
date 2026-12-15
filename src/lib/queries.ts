@@ -161,17 +161,19 @@ export async function studentHome(v: Viewer) {
   const submitted = new Set(subs.filter((s) => s.current_version > 0).map((s) => s.assignment_id));
   const open = assignments.filter((a) => a.published_at && !submitted.has(a.id));
   const due = open.filter((a) => Date.parse(a.due_at) > Date.now()).sort((a, b) => a.due_at.localeCompare(b.due_at));
-  const overdue = open.filter((a) => Date.parse(a.due_at) <= Date.now() && a.late_policy === "accept" && Date.parse(a.due_at) > Date.now() - 14 * 864e5);
+  // overdue work stays on Home until it is submitted, as long as it can still be submitted
+  const overdue = open.filter((a) => Date.parse(a.due_at) <= Date.now() && a.late_policy === "accept").sort((a, b) => a.due_at.localeCompare(b.due_at));
   const badges = await courseBadges(v, live.map((c) => c.id));
   const cn = byId(cs);
   const withCourse = <T extends { course_id: string }>(x: T) => ({ ...x, course: cn.get(x.course_id)! });
   return {
     next: next ? { session: next, course: cn.get(next.course_id)! } : null,
     cancelled: cancelled.map(withCourse),
-    soon: due.filter((a) => Date.parse(a.due_at) < Date.now() + 3 * 864e5).map(withCourse),
+    // a due card from 24 hours before the deadline
+    soon: due.filter((a) => Date.parse(a.due_at) < Date.now() + 864e5).map(withCourse),
     overdue: overdue.map(withCourse),
     updates: live.map((c) => ({ course: c, ...(badges.get(c.id) ?? NO_BADGES) })).filter((b) => b.announcements + b.grades + b.sessions + b.files > 0),
-    due: due.filter((a) => Date.parse(a.due_at) >= Date.now() + 3 * 864e5).slice(0, 3).map((a) => ({ ...a, courseName: cn.get(a.course_id)?.name ?? "" })),
+    due: due.filter((a) => Date.parse(a.due_at) >= Date.now() + 864e5).slice(0, 3).map((a) => ({ ...a, courseName: cn.get(a.course_id)?.name ?? "" })),
     mine,
     requested: cs.filter((c) => requestedIds.includes(c.id)),
   };

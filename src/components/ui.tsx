@@ -72,15 +72,6 @@ export function Row({ t, s, ic, ict = "", rt, href, onClick, button, chev, dim, 
 
 export const List = ({ children }: { children: ReactNode }) => <div className="list">{children}</div>;
 
-export const Hd = ({ t, s, eye }: { t: ReactNode; s?: ReactNode; eye?: ReactNode }) => {
-  const parts = [eye, s].filter(Boolean);
-  return (
-    <div className="hd">
-      <h1>{t}</h1>
-      <p>{parts.length ? parts.map((p, i) => <span key={i}>{i ? " · " : ""}{p}</span>) : " "}</p>
-    </div>
-  );
-};
 
 export const Empty = ({ ic, t, s, children }: { ic: string; t: ReactNode; s?: ReactNode; children?: ReactNode }) => (
   <div className="card empty">

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getViewer, studentGrades } from "@/lib/queries";
-import { Empty, GradeBadge, Hd, List, Row } from "@/components/ui";
+import { Empty, GradeBadge, List, Row } from "@/components/ui";
 import { MarkSeen } from "@/components/client";
 
 export default async function GradesPage() {
@@ -9,7 +10,7 @@ export default async function GradesPage() {
   const all = await studentGrades(v);
   return (
     <div className="wrapc">
-      <Hd t="Grades" s="Only grades your instructor has released appear here." />
+      <Hd t="Grades" />
       {all.length ? all.map(({ course: c, released, pending }) => {
         const avg = released.length ? Math.round((released.reduce((t, r) => t + r.grade.score / r.assignment.points, 0) / released.length) * 100) : null;
         return (
@@ -25,10 +26,10 @@ export default async function GradesPage() {
                 {pending.map((a) => <Row key={a.id} t={a.title} s="Submitted · waiting for a grade" ic="clock" dim href={`/assignments/${a.id}`} />)}
                 {avg != null && <Row t="Average so far" rt={<b className="num-m" style={{ color: "var(--ink)" }}>{avg}%</b>} chev={false} />}
               </List>
-            ) : <Empty ic="checkmark_seal" t="No grades yet" s="They show up here once your instructor releases them." />}
+            ) : <Empty ic="checkmark_seal" t="No grades yet" />}
           </section>
         );
-      }) : <Empty ic="checkmark_seal" t="No grades yet" s="Enroll in a course to get started." />}
+      }) : <Empty ic="checkmark_seal" t="No grades yet" />}
     </div>
   );
 }

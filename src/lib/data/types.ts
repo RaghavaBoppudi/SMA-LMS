@@ -96,6 +96,7 @@ export interface Session {
   topic: string;
   status: SessionStatus;
   from_schedule: boolean;
+  planned_at: string | null; // the weekly-schedule slot it came from; kept when the class is moved
   note: string | null;
   created_at: string;
   updated_at: string;

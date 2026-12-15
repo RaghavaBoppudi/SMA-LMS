@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { Hd } from "@/components/PageHeader";
 import { notFound, redirect } from "next/navigation";
 import { courseBadges, courseFor, getViewer } from "@/lib/queries";
-import { ActBtn, MarkSeen, TopBar } from "@/components/client";
-import { Banner, Empty, Hd } from "@/components/ui";
+import { ActBtn, MarkSeen } from "@/components/client";
+import { Banner, Empty } from "@/components/ui";
 import { requestEnrollment, withdrawRequest } from "@/lib/actions";
 import { fmtRange } from "@/lib/format";
 import * as T from "@/components/views/course-tabs";
@@ -23,9 +24,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   if (!teaches && !enrolled) {
     return (
       <div className="wrapc">
-        <TopBar back={back} title={c.name} />
-        <Hd t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}`} eye={c.domain} />
-        <Empty ic="lock" t={cv.enrollment?.status === "requested" ? "Waiting for approval" : "You’re not in this course"} s={cv.enrollment?.status === "requested" ? `${c.instructor} will approve your request soon.` : c.status === "open" ? "Request a seat and your instructor will approve it." : "This course isn’t taking new students."}>
+        <Hd back={back} t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}`} eye={c.domain} />
+        <Empty ic="lock" t={cv.enrollment?.status === "requested" ? "Waiting for approval" : "You’re not in this course"} s={cv.enrollment?.status === "requested" || c.status === "open" ? undefined : "Not taking new students"}>
           {cv.enrollment?.status === "requested" ? <ActBtn action={withdrawRequest.bind(null, c.id)} label="Withdraw request" cls="s" />
             : c.status === "open" ? <ActBtn action={requestEnrollment.bind(null, c.id)} label="Request to join" /> : null}
         </Empty>
@@ -52,8 +52,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
   return (
     <div className="wrapc">
-      <TopBar back={back} title={c.name} />
-      <Hd t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}${c.status === "closed" ? " · closed" : ""}`} eye={c.domain} />
+      <Hd back={back} t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}${c.status === "closed" ? " · closed" : ""}`} eye={c.domain} />
       <nav className="tabs" aria-label="Course">
         {tabs.map(([k, l]) => (
           <Link key={k} href={`/courses/${c.id}${k === "home" ? "" : "/" + k}`} aria-current={k === tab ? "page" : undefined}>

@@ -17,7 +17,7 @@ export async function Home({ v, cv }: Ctx) {
   const h = await Q.courseHome(c.id);
   const stu = !cv.teaches;
   const tz = stu ? v.time_zone : IST;
-  const label = h.next ? startsLabel(h.next.starts_at, tz) : null;
+  const label = h.next ? startsLabel(h.next.starts_at, tz, h.next.duration_min) : null;
   return (
     <>
       {h.next && c.status !== "draft" && c.status !== "closed" && <SessionCard session={h.next} course={c} tz={tz} student={stu} email={v.email} showCourse={false} />}
@@ -25,9 +25,9 @@ export async function Home({ v, cv }: Ctx) {
         <>
           <h2>Get this course ready</h2>
           <List>
-            {c.has_zoom ? <Row t="Add the Zoom link" s="Done" ic="checkmark_circle_fill" ict="g" /> : <ZoomForm course={c} row={<Row t="Add the Zoom link" s="Students join sessions from it" ic="circle" button />} />}
-            <Row t="Add a grader" s={h.graders ? `${h.graders} added` : "Optional. Without one, you grade everything"} ic={h.graders ? "checkmark_circle_fill" : "circle"} ict={h.graders ? "g" : ""} href={h.graders ? undefined : `/courses/${c.id}/people?ppl=graders`} />
-            <Row t="Create the first assignment" s={h.assignments ? `${h.assignments} created` : "Students are emailed when it’s published"} ic={h.assignments ? "checkmark_circle_fill" : "circle"} ict={h.assignments ? "g" : ""} href={h.assignments ? undefined : `/courses/${c.id}/assignments`} />
+            {c.has_zoom ? <Row t="Add the Zoom link" s="Done" ic="checkmark_circle" ict="g" /> : <ZoomForm course={c} row={<Row t="Add the Zoom link" s="Students join sessions from it" ic="circle" button />} />}
+            <Row t="Add a grader" s={h.graders ? `${h.graders} added` : "Optional. Without one, you grade everything"} ic={h.graders ? "checkmark_circle" : "circle"} ict={h.graders ? "g" : ""} href={h.graders ? undefined : `/courses/${c.id}/people?ppl=graders`} />
+            <Row t="Create the first assignment" s={h.assignments ? `${h.assignments} created` : "Students are emailed when it’s published"} ic={h.assignments ? "checkmark_circle" : "circle"} ict={h.assignments ? "g" : ""} href={h.assignments ? undefined : `/courses/${c.id}/assignments`} />
           </List>
         </>
       )}
@@ -69,7 +69,7 @@ export async function Home({ v, cv }: Ctx) {
 function ZoomForm({ course, url = null, row }: { course: CourseCard; url?: string | null; row?: React.ReactNode }) {
   return (
     <SheetForm trigger={{ label: course.has_zoom ? "Edit" : "Add", cls: "t sm" }} row={row} title="Zoom link" ok="Save" action={A.setZoomUrl.bind(null, course.id)}>
-      <Fl label="Meeting link" name="url" hint="Use one recurring meeting for the whole course. Turn on “Only authenticated users can join” in Zoom.">
+      <Fl label="Meeting link" name="url" hint="One recurring meeting, signed-in users only">
         <input className="inp" name="url" type="url" defaultValue={url ?? ""} placeholder="https://zoom.us/j/…" />
       </Fl>
     </SheetForm>
@@ -80,7 +80,7 @@ export async function Assignments({ v, cv }: Ctx) {
   const c = cv.course;
   if (!cv.teaches) {
     const rows = await Q.courseAssignmentsStudent(v, c.id);
-    if (!rows.length) return <Empty ic="doc_text" t="No assignments yet" s="They appear here when your instructor publishes them." />;
+    if (!rows.length) return <Empty ic="doc_text" t="No assignments yet" />;
     return (
       <List>
         {rows.map(({ assignment: a, submission: s, grade: g }) => {
@@ -102,7 +102,7 @@ export async function Assignments({ v, cv }: Ctx) {
               rt={drafts ? <Pill c="o">{drafts} to approve</Pill> : ungraded ? <Pill>{ungraded} ungraded</Pill> : <Pill c="g">Up to date</Pill>} />
           ))}
         </List>
-      ) : <Empty ic="doc_text" t="No assignments yet" s="Create the first one. Students are emailed when it’s published." />}
+      ) : <Empty ic="doc_text" t="No assignments yet" />}
     </>
   );
 }
@@ -119,10 +119,10 @@ export async function Sessions({ v, cv, sp }: Ctx) {
   const all = sp.all === "1";
   const shown = all ? upcoming : upcoming.filter((s) => Date.parse(s.starts_at) < Date.now() + 14 * 864e5);
   const next = upcoming.find((s) => s.status === "scheduled");
-  const today = (iso: string) => startsLabel(iso, tz);
+  const today = (iso: string, minutes?: number) => startsLabel(iso, tz, minutes);
   const changed = (s: { updated_at: string }) => stu && seenAt !== undefined && s.updated_at > seenAt;
   const pill = (s: (typeof sessions)[number]) => {
-    const l = today(s.starts_at);
+    const l = today(s.starts_at, s.duration_min);
     if (s.status === "cancelled") return <Pill c="r">Cancelled</Pill>;
     if (l === "Live now") return <Pill c="g">Live now</Pill>;
     if (l === "Today" || l?.startsWith("Starting")) return <Pill c="o">Today</Pill>;
@@ -138,7 +138,7 @@ export async function Sessions({ v, cv, sp }: Ctx) {
         return stu ? row : <SessionForm key={s.id} courseId={c.id} session={s} row={row} />;
       })}
     </List>
-  ) : <Empty ic="calendar" t="No upcoming classes" s={stu ? "Your instructor hasn’t scheduled any classes yet." : "Set a weekly schedule, or add single classes."} />;
+  ) : <Empty ic="calendar" t="No upcoming classes" />;
   const more = upcoming.length - shown.length;
   return (
     <>
@@ -146,11 +146,10 @@ export async function Sessions({ v, cv, sp }: Ctx) {
       {!stu && (
         <>
           <List>
-            <Row t="Zoom meeting link" s={zoomUrl ?? "Not set yet. Students will see “Link not posted yet”."} ic="link" ict="o" chev={false} rt={<ZoomForm course={c} url={zoomUrl} />} />
-            <ScheduleForm course={c} row={<Row t="Weekly schedule" s={c.meet_days.length && c.meet_time ? `${c.schedule_text} · ${c.meet_duration_min} min · ${fmtLongDate(c.starts_on)} to ${fmtLongDate(c.ends_on)}` : "Not set. Pick the class days and time, and every class is added for you."} ic="calendar" ict="o" button />} />
-            <CancelForm courseId={c.id} row={<Row t="Cancel classes" s="One date or a range, such as a holiday week. Students see it on Home." ic="xmark_circle" ict="r" button />} />
+            <Row t="Zoom meeting link" s={zoomUrl ?? "Not set"} ic="link" ict="o" chev={false} rt={<ZoomForm course={c} url={zoomUrl} />} />
+            <ScheduleForm course={c} row={<Row t="Weekly schedule" s={c.meet_days.length && c.meet_time ? `${c.schedule_text} · ${c.meet_duration_min} min · ${fmtLongDate(c.starts_on)} to ${fmtLongDate(c.ends_on)}` : "Not set"} ic="calendar" ict="o" button />} />
+            <CancelForm courseId={c.id} row={<Row t="Cancel classes" s="One date or a range" ic="xmark_circle" ict="r" button />} />
           </List>
-          <p className="note">Only signed-in Zoom users can join. Students are asked to sign in to Zoom with the same Google account, so attendance can be matched after each class.</p>
         </>
       )}
       <SecH t={all ? "All upcoming classes" : "Next two weeks"}>{!stu && <SessionForm courseId={c.id} />}</SecH>
@@ -176,7 +175,7 @@ async function MyAttendance({ v, courseId }: { v: Viewer; courseId: string }) {
   return (
     <>
       <SecH t="Your attendance" />
-      <p className="note" style={{ marginTop: -6 }}>{a.counted ? `You attended ${a.present} of ${plural(a.counted, "class", "classes")} (${pct(a.present, a.counted)}%).` : "Attendance shows here after each class."} It comes from Zoom, so join signed in with {v.email}.</p>
+      <p className="note" style={{ marginTop: -6 }}>{a.counted ? `${a.present} of ${plural(a.counted, "class", "classes")} (${pct(a.present, a.counted)}%)` : "Nothing recorded yet"} · join Zoom as {v.email}</p>
       <List>
         {a.list.slice(0, 10).map(({ session: s, row }) => (
           <Row key={s.id} t={`${fmtDay(s.starts_at, v.time_zone)} · ${s.topic}`} s={row?.minutes ? `${row.minutes} min in class` : row?.clicked_at ? "You pressed Join" : undefined} ic="checkmark_circle" ict={row?.status === "present" ? "g" : row?.status === "absent" ? "r" : ""} rt={attPill(row?.status)} chev={false} />
@@ -227,8 +226,7 @@ async function AttendanceDetail({ courseId, sessionId }: { courseId: string; ses
         <ActBtn action={A.syncAttendance.bind(null, s.id)} label={s.attendance_synced_at ? "Sync again" : "Sync from Zoom"} cls="s sm" />
       </SecH>
       <p className="note" style={{ marginTop: -6 }}>
-        {s.attendance_synced_at ? `From Zoom, ${relTime(s.attendance_synced_at)}. ` : "Not synced yet. It runs by itself after each class, or press Sync from Zoom. "}
-        Present means in the meeting for at least {need} of {s.duration_min} minutes ({d.minPct}%). {present} of {d.students.length} present. Your own marks are never changed by a sync.
+        {present} of {d.students.length} present · {s.attendance_synced_at ? `synced ${relTime(s.attendance_synced_at)}` : "not synced yet"} · present = {need}+ of {s.duration_min} min · your own marks are never changed by a sync
       </p>
       <List>
         {d.students.map(({ id, name, row }) => (
@@ -241,7 +239,7 @@ async function AttendanceDetail({ courseId, sessionId }: { courseId: string; ses
       {s.zoom_unmatched.length > 0 && (
         <>
           <SecH t="In Zoom but not matched" />
-          <p className="note" style={{ marginTop: -6 }}>These people joined under a name or email that doesn’t match a student. If one of them is a student, mark that student present above.</p>
+          <p className="note" style={{ marginTop: -6 }}>If one of these is a student, mark them present above.</p>
           <List>{s.zoom_unmatched.map((u, i) => <Row key={i} t={u.name} s={`${u.email ?? "No email"} · ${u.minutes} min`} ic="questionmark_circle" chev={false} />)}</List>
         </>
       )}
@@ -254,7 +252,7 @@ function ScheduleForm({ course: c, row }: { course: CourseCard; row: React.React
   return (
     <SheetForm trigger={{ label: "Edit" }} row={row} title="Weekly schedule" ok="Save schedule" action={A.setCourseSchedule.bind(null, c.id)}>
       <ScheduleFields days={guess.days} time={guess.time} duration={c.meet_duration_min} />
-      <small className="note" style={{ margin: 0 }}>Classes are created on these days from {fmtLongDate(c.starts_on)} to {fmtLongDate(c.ends_on)}. Changing the schedule updates future classes only; cancelled days stay cancelled, and classes you edited by hand are kept.</small>
+      <small className="note" style={{ margin: 0 }}>{fmtLongDate(c.starts_on)} to {fmtLongDate(c.ends_on)}</small>
     </SheetForm>
   );
 }
@@ -268,7 +266,7 @@ function CancelForm({ courseId, row }: { courseId: string; row: React.ReactNode 
       </Fl>
       <div className="two">
         <Fl label="Date" name="from"><input className="inp" type="date" name="from" defaultValue={tomorrow} /></Fl>
-        <Fl label="Until (optional)" name="to" hint="Leave empty for one day."><input className="inp" type="date" name="to" /></Fl>
+        <Fl label="Until (optional)" name="to" ><input className="inp" type="date" name="to" /></Fl>
       </div>
       <Fl label={<>Note for students <span style={{ fontWeight: 400 }}>(optional)</span></>} name="note"><input className="inp" name="note" maxLength={200} placeholder="e.g. Public holiday. We resume on Monday." /></Fl>
     </SheetForm>
@@ -284,7 +282,6 @@ function SessionForm({ courseId, session, row }: { courseId: string; session?: {
         <Fl label="Date" name="date"><input className="inp" type="date" name="date" defaultValue={z.ymd} /></Fl>
         <Fl label="Start time (IST)"><input className="inp" type="time" name="time" defaultValue={z.hhmm} step={900} /></Fl>
       </div>
-      <small className="note" style={{ margin: 0 }}>Students see this in their own time zone.</small>
       {session && (session.status === "cancelled"
         ? <ActBtn action={A.setSessionStatus.bind(null, session.id, "scheduled")} label="Restore session" cls="s w" />
         : <ActBtn action={A.setSessionStatus.bind(null, session.id, "cancelled")} label="Cancel this session" cls="d w" />)}
@@ -302,10 +299,10 @@ export async function Files({ cv }: Ctx) {
         <>
           <CourseFileDrop courseId={c.id} />
           <div className="actions" style={{ justifyContent: "space-between", margin: "12px 0 16px" }}>
-            <span className="note" style={{ margin: 0 }}>Recordings stay in SMATech’s Google Drive or unlisted YouTube. Paste the link here.</span>
+            <span />
             <SheetForm trigger={{ label: "Add recording link", cls: "s sm", icon: "link" }} title="Recording link" ok="Add" action={A.addRecordingLink.bind(null, c.id)}>
               <Fl label="Title" name="title"><input className="inp" name="title" placeholder="Recording – Ensembles" /></Fl>
-              <Fl label="Link" name="url" hint="Google Drive (shared with anyone who has the link) or unlisted YouTube."><input className="inp" name="url" type="url" placeholder="https://drive.google.com/…" /></Fl>
+              <Fl label="Link" name="url" hint="Google Drive or unlisted YouTube"><input className="inp" name="url" type="url" placeholder="https://drive.google.com/…" /></Fl>
             </SheetForm>
           </div>
         </>
@@ -327,7 +324,7 @@ export async function Files({ cv }: Ctx) {
             );
           })}
         </List>
-      ) : <Empty ic="folder" t="Nothing here yet" s={ins ? "Upload slides and notes, or add a recording link." : "Your instructor hasn’t shared any course content yet."} />}
+      ) : <Empty ic="folder" t="Nothing here yet" />}
     </>
   );
 }
@@ -352,7 +349,7 @@ export async function Announcements({ cv }: Ctx) {
             </div>
           ))}
         </div>
-      ) : <Empty ic="bell" t="No announcements" s="Nothing to read yet." />}
+      ) : <Empty ic="bell" t="No announcements" />}
     </>
   );
 }
@@ -366,7 +363,7 @@ export async function Grades({ v, cv }: Ctx) {
     <>
       <div className="actions" style={{ justifyContent: "space-between", margin: "-8px 0 14px" }}>
         <span className="note" style={{ margin: 0 }}>
-          {gb.drafts.length ? <><span className="draft">{plural(gb.drafts.length, "draft grade")}</span> {gb.drafts.length === 1 ? "is" : "are"} waiting for your approval (shown with a dashed outline). Students can’t see them yet.</> : "Every grade is released."}
+          {gb.drafts.length ? <><span className="draft">{plural(gb.drafts.length, "draft grade")}</span> to approve</> : "All grades released"}
         </span>
         <div className="actions">
           <BtnLink href={`/api/export?course=${c.id}`} cls="s" icon="arrow_down_doc">Export</BtnLink>
@@ -386,7 +383,7 @@ export async function Grades({ v, cv }: Ctx) {
                     const past = Date.parse(a.due_at) < Date.now();
                     return (
                       <td key={a.id} className="num">
-                        {!x ? <span style={{ color: "var(--ink3)", fontSize: 13 }}>{past ? "Missing" : "Not submitted"}</span> : (
+                        {!x ? <span style={{ color: "var(--ink2)", fontSize: 13 }}>{past ? "Missing" : "Not submitted"}</span> : (
                           <span className="gcell">
                             {x.grade ? <Link href={`/grade/${c.id}/${s.id}/${a.id}`} aria-label={`${x.grade.status === "draft" ? "Draft grade" : "Grade"} ${x.grade.score} of ${a.points}`}><GradeBadge score={x.grade.score} points={a.points} draft={x.grade.status === "draft"} /></Link>
                               : <Link href={`/grade/${c.id}/${s.id}/${a.id}`} style={{ color: "var(--ink2)", fontSize: 13 }}>Ungraded</Link>}
@@ -401,7 +398,7 @@ export async function Grades({ v, cv }: Ctx) {
             </tbody>
           </table>
         </div>
-      ) : <Empty ic="person_2" t="No students yet" s="Approve requests on the People tab." />}
+      ) : <Empty ic="person_2" t="No students yet" />}
     </>
   );
 }
@@ -412,8 +409,8 @@ export async function StudentCourseGrades({ v, courseId }: { v: Viewer; courseId
     <>
       {g.released.length ? (
         <List>{g.released.map(({ assignment: a, grade }) => <Row key={a.id} t={a.title} s={grade.feedback} rt={<GradeBadge score={grade.score} points={a.points} />} href={`/assignments/${a.id}`} />)}</List>
-      ) : <Empty ic="checkmark_seal" t="No grades yet" s="They appear here once your instructor releases them." />}
-      {g.pending.length > 0 && <p className="note">{g.pending.length === 1 ? `${g.pending[0].title} is` : `${g.pending.length} assignments are`} with your grader. You’ll get an email when {g.pending.length === 1 ? "it’s" : "they’re"} ready.</p>}
+      ) : <Empty ic="checkmark_seal" t="No grades yet" />}
+      {g.pending.length > 0 && <p className="note">{plural(g.pending.length, "assignment")} being graded</p>}
     </>
   );
 }
@@ -433,13 +430,13 @@ export async function People({ cv, sp }: Ctx) {
     </div>
   );
   if (seg === "requests")
-    return <>{head}{p.requests.length ? <RequestsPicker seatsLeft={c.seats - c.taken} seats={c.seats} requests={p.requests.map((r) => ({ id: r.id, name: r.name, sub: `${tzLabel(r.tz)} Time · requested ${relTime(r.requested_at)}` }))} /> : <Empty ic="checkmark_circle" t="No requests" s="New requests show up here and on your dashboard." />}</>;
+    return <>{head}{p.requests.length ? <RequestsPicker seatsLeft={c.seats - c.taken} seats={c.seats} requests={p.requests.map((r) => ({ id: r.id, name: r.name, sub: `${tzLabel(r.tz)} Time · requested ${relTime(r.requested_at)}` }))} /> : <Empty ic="checkmark_circle" t="No requests" />}</>;
   if (seg === "graders")
     return (
       <>{head}{p.graders.length ? (
         <List>{p.graders.map((g) => <Row key={g.id} t={g.name} s={plural(g.assignments, "assignment")} av={g.name} chev={false}
           rt={<ActBtn action={A.removeCourseGrader.bind(null, c.id, g.id)} label="Remove" cls="d sm" confirm={g.assignments ? { title: `Remove ${g.name}?`, msg: `They’re grading ${plural(g.assignments, "assignment")}. Other graders on those keep going; if they were the only one, you’ll grade it.`, ok: "Remove" } : undefined} />} />)}</List>
-      ) : <Empty ic="person_crop_circle_badge_checkmark" t="No graders yet" s="Add a grader, then pick them when you create an assignment." />}</>
+      ) : <Empty ic="person_crop_circle_badge_checkmark" t="No graders yet" />}</>
     );
   return (
     <>
@@ -466,8 +463,7 @@ export async function People({ cv, sp }: Ctx) {
             </tbody>
           </table>
         </div>
-      ) : <Empty ic="person_2" t="No students yet" s="Approve requests to fill the course." />}
-      <p className="note">Student email addresses stay private. Use Message to reach a student through the portal.</p>
+      ) : <Empty ic="person_2" t="No students yet" />}
     </>
   );
 }

@@ -23,7 +23,7 @@ export function GradersSheet({ assignmentId, all, current }: { assignmentId: str
                   <button key={g.id} type="button" className="chip" aria-pressed={pick.includes(g.id)} onClick={() => setPick(pick.includes(g.id) ? pick.filter((x) => x !== g.id) : [...pick, g.id])}>
                     {pick.includes(g.id) && <I n="checkmark" />}{g.name}
                   </button>
-                )) : <span className="note" style={{ margin: 0 }}>Add graders on the course’s People tab first.</span>}
+                )) : <span className="note" style={{ margin: 0 }}>No graders on this course</span>}
               </div>
               <small>{pick.length > 1 ? "They share one queue. Each submission is held for whoever opens it." : pick.length ? "" : "You’ll grade every submission yourself."}</small>
             </div>

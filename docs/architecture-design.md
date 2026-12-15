@@ -95,7 +95,7 @@ There is no separate API server. Next.js Server Components perform reads and Ser
 | Component | Technology | Responsibility | Does not |
 |---|---|---|---|
 | Web application | Next.js 16 (App Router), React 19, TypeScript | Renders every screen on the server; Server Actions for writes; `proxy.ts` refreshes the session and redirects signed-out and not-yet-onboarded users | Query tables from the browser |
-| User interface | Prototype CSS (`theme.css` for colours, `styles.css` for layout), Instrument Sans, Framework7 Icons | One token file for light and dark themes | Hold business rules |
+| User interface | Prototype CSS (`theme.css` for colours, `styles.css` for layout), Instrument Sans, Framework7 Icons | One token file for light and dark themes (soft raised surfaces, no gradients; dark is the default) and one shared page header (`PageHeader.tsx`) | Hold business rules |
 | Authentication | Supabase Auth with Google OAuth | Issues the session cookie; the first sign-in creates a student profile | Decide roles (the database does) |
 | Database | Supabase Postgres | Tables, row-level security, helper functions, guarded functions for every write, audit records | Send email or touch files |
 | File storage | Supabase Storage, three private buckets | Submissions, course notes and generated exports, served on signed links | Hold recordings |
@@ -459,6 +459,10 @@ sequenceDiagram
 
 The Zoom keys (`ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`) are server-only. The roster with students' emails and the write of a sync are database functions that only the service role can call. Instructors see attendance by class and by student on the Sessions tab, can press Sync from Zoom, and can mark any student present or absent; a manual mark is never overwritten. People Zoom could not match are listed for the instructor. Attendance shows as a percentage with classes attended out of classes held (for example 80% · 8/10), counting only classes held and recorded, never cancelled ones. Instructors see it per student in the course's People table next to the assignment average. Students have their own Attendance page listing every class (present, absent or cancelled). Administrators have an Attendance page per batch (average, students below 75%) with drill-down to each student's classes, and the Excel export includes attendance sheets. Graders do not see attendance. Pressing Join session is recorded as a fallback signal.
 
+**Rescheduled classes.** Each class the weekly schedule creates remembers its slot in `planned_at`. Moving a class to another date or time keeps it there, and saving the schedule again does not recreate a class in the old slot.
+
+**Home cards for students.** Under the class card, an assignment due within 24 hours shows as a card with Submit. Overdue work that can still be handed in stays as a red card until it is submitted. The class card disappears when the class ends.
+
 **Join window.** Students can join a class only from 10 minutes before it starts (an administrator setting: 5, 10, 15 or 30) until it ends. Before that the card shows a locked "Opens 10 min before start" button; after the end the button disappears. The rule is enforced in the database: the Zoom link lives in `course_zoom`, which students cannot read, and the Join button opens `/join/<class>`, where `join_session` checks the window, records the press, and only then redirects to Zoom. A direct request before the window shows "Joining opens 10 minutes before the class starts." Instructors and administrators get the link at any time. The threshold (50% of the class by default) is an administrator setting.
 
 ### Notifications: red counts
@@ -504,7 +508,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 **Configuration.** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM` and `CRON_SECRET`, set per environment. Locally they are kept in `.env.local`, which is excluded from version control. The Google OAuth client belongs to SMATech's Google Cloud project and is entered in Supabase; its consent screen must be set to "In production" before launch.
 
-**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0008 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
+**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0009 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
 
 ## 12. Security
 
@@ -544,7 +548,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 | Test | Scope | Result (14 December 2026) |
 |---|---|---|
-| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, weekly schedule and cancelling, attendance (join presses, server-only sync, manual marks kept, privacy, threshold), outbox permissions, account deletion | 113 checks passed |
+| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, weekly schedule and cancelling, attendance (join presses, server-only sync, manual marks kept, privacy, threshold), outbox permissions, account deletion | 116 checks passed |
 | Upgrade test | The combined script applied over the previous LMS schema; existing users kept, administrator restored, demonstration accounts removed | Passed |
 | Zoom client test (`npm run test:zoom`) | Zoom faked: meeting ID from the link, double-encoded UUIDs, nearest occurrence, pagination, rate-limit retry, fallback without report access, matching by email then name, overlapping and repeated joins, unmatched list | 21 checks passed |
 | Live smoke test (`npm run test:live`) | Run against the SMATech Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion; cleans up after itself | 27 checks passed |

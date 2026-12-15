@@ -116,7 +116,7 @@ export function buildSeed(now = new Date()): Seed {
   for (let wk = 0; wk < 8; wk++) for (let d = 0; d < 5; d++) {
     const i = wk * 5 + d;
     const starts = at(ml7Start, wk * 7 + d, "16:00");
-    s.sessions.push({ id: `s-${++sn}`, course_id: ml7, starts_at: iso(starts), duration_min: 90, topic: topics[i], status: topics[i] === "Holiday" ? "cancelled" : "scheduled", from_schedule: true, note: topics[i] === "Holiday" ? "Public holiday" : null, created_at: ago(40 * DAY), updated_at: ago(40 * DAY), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
+    s.sessions.push({ id: `s-${++sn}`, course_id: ml7, starts_at: iso(starts), duration_min: 90, topic: topics[i], status: topics[i] === "Holiday" ? "cancelled" : "scheduled", from_schedule: true, planned_at: iso(starts), note: topics[i] === "Holiday" ? "Public holiday" : null, created_at: ago(40 * DAY), updated_at: ago(40 * DAY), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
   }
 
   // ---- course files: notes in Storage, recordings as links ----

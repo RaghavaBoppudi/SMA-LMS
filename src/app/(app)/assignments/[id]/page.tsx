@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
+import { Hd } from "@/components/PageHeader";
 import { getSettings, getViewer, studentAssignment } from "@/lib/queries";
-import { TopBar } from "@/components/client";
-import { BtnLink, Empty, Hd, I, List, Row, FileRow } from "@/components/ui";
+import { BtnLink, Empty, I, List, Row, FileRow } from "@/components/ui";
 import { UploadBox } from "@/components/views/UploadBox";
 import { fmtDue, fmtSize, fmtWhen } from "@/lib/format";
 
@@ -28,7 +28,6 @@ export default async function AssignmentPage({ params, searchParams }: { params:
       <List>
         {files.map((f) => <FileRow key={f.id} name={f.file_name} meta={fmtSize(f.size_bytes)} href={`/files/sub/${f.id}`} />)}
       </List>
-      {d.history > 0 && <p className="note">Earlier versions are kept in this submission’s history.</p>}
     </>
   );
 
@@ -37,9 +36,9 @@ export default async function AssignmentPage({ params, searchParams }: { params:
     body = (
       <>
         <div className="card pad">
-          <div className="eyebrow" style={{ color: "var(--green)" }}><I n="checkmark_seal_fill" /> Graded</div>
+          <div className="eyebrow" style={{ color: "var(--green)" }}><I n="checkmark_seal" /> Graded</div>
           <div style={{ font: "600 40px/1 var(--display)", letterSpacing: "-.035em", fontVariantNumeric: "tabular-nums", margin: "6px 0 4px" }}>
-            {g.score}<span style={{ fontSize: 22, color: "var(--ink2)" }}>/{a.points}</span><span style={{ fontSize: 15, color: "var(--ink2)", marginLeft: 10, letterSpacing: 0 }}>{Math.round((g.score / a.points) * 100)}%</span>
+            {g.score}<span style={{ fontSize: 24, color: "var(--ink2)" }}>/{a.points}</span><span style={{ fontSize: 15, color: "var(--ink2)", marginLeft: 10, letterSpacing: 0 }}>{Math.round((g.score / a.points) * 100)}%</span>
           </div>
           {g.feedback && <p style={{ margin: "10px 0 0", whiteSpace: "pre-wrap" }}>{g.feedback}</p>}
         </div>
@@ -58,7 +57,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
         <div className="card pad" style={{ display: "flex", gap: 16, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
             <div className="eyebrow" style={{ color: "var(--green)", display: "flex", gap: 6, alignItems: "center" }}>
-              <I n="checkmark_circle_fill" /> Submitted {fmtWhen(s.submitted_at!, tz)}{s.is_late ? " · late" : ""}
+              <I n="checkmark_circle" /> Submitted {fmtWhen(s.submitted_at!, tz)}{s.is_late ? " · late" : ""}
             </div>
             <div style={{ color: "var(--ink2)" }}>{past ? "Your grader will look at it soon." : `Your grader will look at it soon. You can replace your files until ${fmtDue(a.due_at, tz)}.`}</div>
           </div>
@@ -68,17 +67,16 @@ export default async function AssignmentPage({ params, searchParams }: { params:
       </>
     );
   } else if (closed) {
-    body = <Empty ic="lock" t="This course is closed" s="Submissions are no longer accepted." />;
+    body = <Empty ic="lock" t="This course is closed" />;
   } else if (blocked) {
-    body = <Empty ic="clock" t="Submissions are closed" s="This assignment doesn’t accept late work. Message your instructor if something went wrong." />;
+    body = <Empty ic="clock" t="Submissions are closed" s="Late work isn’t accepted" />;
   } else {
     body = <UploadBox assignmentId={a.id} types={a.allowed_types} maxMb={max} late={past} replacing={!!s} onCancel={s ? `/assignments/${a.id}` : undefined} />;
   }
 
   return (
     <div className="wrapc">
-      <TopBar back={{ href: back, label: c.name }} title={a.title} />
-      <Hd t={a.title} s={`Due ${fmtDue(a.due_at, tz)} · ${a.points} points`} eye={c.name} />
+      <Hd back={{ href: back, label: c.name }} t={a.title} s={`Due ${fmtDue(a.due_at, tz)} · ${a.points} points`} eye={c.name} />
       <div className="card pad" style={{ marginBottom: 24 }}>
         <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{a.instructions || "See the session notes."}</p>
         <p className="note" style={{ margin: "10px 0 0" }}>Accepted files: {types}{a.late_policy === "block" ? " · Late work isn’t accepted" : ""}</p>
