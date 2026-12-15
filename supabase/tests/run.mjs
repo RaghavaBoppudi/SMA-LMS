@@ -157,7 +157,7 @@ ok((await db.query("select count(*)::int n from public.email_outbox where templa
 ok((await as(admin, "select summary from public.audit_log where kind = 'grades'")).length >= 2, "grade changes are in the activity log");
 ok((await as(inst, "select * from public.audit_log")).length === 0, "only admins read the activity log");
 
-console.log("Editing, rescheduling and deleting assignments");
+console.log("Editing and deleting assignments");
 const edit = (over = {}) => rpc(inst, "upsert_assignment", { id: asg, course_id: course, title: "Week 1: NumPy arrays", instructions: "Notebook", due_at: new Date(Date.now() + 8 * 864e5).toISOString(),
   allowed_types: ["ipynb", "py"], late_policy: "accept", graders: [grader, g2], rubric: [{ label: "Correctness", max_points: 6 }, { label: "Style", max_points: 4 }], publish: true, ...over });
 const mailsBefore = (await db.query("select count(*)::int n from public.email_outbox where template = 'assignment-published'")).rows[0].n;
@@ -168,11 +168,10 @@ ok((await db.query("select count(*)::int n from public.email_outbox where templa
 await fails(edit({ rubric: [{ label: "Correctness", max_points: 10 }] }), /can’t change once/, "the rubric is locked once work is graded");
 await rpc(inst, "upsert_assignment", { id: anyType, course_id: course, title: "Open upload", instructions: "", due_at: new Date(Date.now() + 864e5).toISOString(), allowed_types: [], late_policy: "accept", graders: [], rubric: [{ label: "Done", max_points: 5 }], publish: true });
 ok((await as(stu, "select points from public.assignments where id = $1", [anyType]))[0]?.points == 5, "an ungraded assignment's rubric can change");
-await fails(rpc(stu, "reschedule_assignment", { id: asg, due_at: new Date(Date.now() + 864e5).toISOString() }), /permission/, "students can't change a due date");
-await fails(rpc(inst, "reschedule_assignment", { id: asg, due_at: new Date(Date.now() - 864e5).toISOString() }), /in the future/, "a due date can't be moved into the past");
+await fails(rpc(stu, "upsert_assignment", { id: asg, course_id: course, title: "x", instructions: "", due_at: new Date(Date.now() + 864e5).toISOString(), allowed_types: [], late_policy: "accept", graders: [], rubric: [{ label: "x", max_points: 1 }], publish: true }), /permission/, "students can't edit an assignment");
 await db.query("update public.submissions set is_late = true, submitted_at = now() where id = $1", [sub]);
 const newDue = new Date(Date.now() + 10 * 864e5).toISOString();
-await rpc(inst, "reschedule_assignment", { id: asg, due_at: newDue });
+await edit({ due_at: newDue });
 ok((await db.query("select is_late from public.submissions where id = $1", [sub])).rows[0].is_late === false, "extending the due date clears 'late' on work that is now on time");
 ok((await db.query("select data->>'due_at' d from public.email_outbox where template = 'assignment-published' and status = 'queued' and data->>'assignment_id' = $1", [asg])).rows.every((r) => Date.parse(r.d) === Date.parse(newDue)), "waiting emails carry the new date");
 await fails(rpc(grader, "delete_assignment", { id: asg }), /permission/, "graders can't delete an assignment");

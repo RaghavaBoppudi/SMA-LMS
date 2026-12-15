@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as A from "@/lib/actions";
 import type { Result } from "@/lib/actions";
-import { Confirm, DeleteWarning, Sheet, SheetForm, toast, useAct } from "@/components/client";
+import { Confirm, DeleteWarning, Sheet, toast, useAct } from "@/components/client";
 import type { EditableAssignment } from "@/lib/queries";
 import { Av, I } from "@/components/ui";
 
@@ -138,7 +138,7 @@ function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; g
   );
 }
 
-/** Edit, Change due date and Delete for one assignment. */
+/** Edit and Delete for one assignment. */
 export function AssignmentActions({ courseId, graders, a }: { courseId: string; graders: { id: string; name: string }[]; a: EditableAssignment }) {
   const [ask, setAsk] = useState(false);
   const { act, pending } = useAct();
@@ -146,13 +146,6 @@ export function AssignmentActions({ courseId, graders, a }: { courseId: string; 
   return (
     <div className="actions">
       <AssignmentSheet courseId={courseId} graders={graders} a={a} />
-      <SheetForm trigger={{ label: "Change due date", cls: "s sm" }} title="Change due date" ok="Save" action={A.rescheduleAssignment.bind(null, a.id)}>
-        <div className="two">
-          <label className="fl"><span>Due date</span><input className="inp" type="date" name="due" defaultValue={a.due} /><div className="err" data-err="due" /></label>
-          <label className="fl"><span>Time (IST)</span><input className="inp" type="time" name="dueTime" defaultValue={a.dueTime} /></label>
-        </div>
-        <small className="note" style={{ margin: 0 }}>Work handed in before the new date is no longer marked late.</small>
-      </SheetForm>
       <button type="button" className="btn d sm" disabled={pending} onClick={() => setAsk(true)}>Delete</button>
       {ask && (a.submitted ? (
         <DeleteWarning title={`Delete ${a.title}?`} ok="Delete assignment" onClose={() => setAsk(false)} onOk={del}

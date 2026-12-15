@@ -331,13 +331,6 @@ export async function saveAssignment(input: {
     return { message: input.id ? "Assignment updated" : "Published. Students have been emailed.", data: id };
   });
 }
-export async function rescheduleAssignment(id: string, f: FormData) {
-  return run(async () => {
-    if (!str(f, "due")) fail("Pick a due date", "due");
-    await (await getDb()).rpc("reschedule_assignment", { id, due_at: zonedToUtc(str(f, "due"), str(f, "dueTime") || "23:59", "Asia/Kolkata") });
-    return "Due date changed. Students see the new date.";
-  });
-}
 /** Deletes the assignment and its submissions, then the uploaded files. Returns the course's Assignments tab. */
 export async function deleteAssignment(id: string, courseId: string): Promise<Result> {
   return run(async () => {

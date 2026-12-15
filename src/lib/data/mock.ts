@@ -378,15 +378,6 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     else if (a.publish) audit(c, "courses", "assignments.publish", `${nameOf(c, c.uid)} published ${a.title.trim()}`, c.courseOf(a.course_id)!.name);
     return id!;
   },
-  reschedule_assignment(c, a) {
-    const x = c.assignmentOf(a.id);
-    need(x && c.teaches(x.course_id));
-    need(c.courseOf(x!.course_id)!.status !== "closed", "This course is closed.");
-    need(Date.parse(a.due_at) > Date.now(), "Pick a date and time in the future");
-    x!.due_at = a.due_at;
-    dueChanged(c, a.id, a.due_at);
-    audit(c, "courses", "assignments.reschedule", `${nameOf(c, c.uid)} changed the due date of ${x!.title}`, c.courseOf(x!.course_id)!.name);
-  },
   delete_assignment(c, a) {
     const x = c.assignmentOf(a.id);
     need(x && c.teaches(x.course_id));

@@ -34,7 +34,6 @@ export interface Rpcs {
     args: { id?: string; course_id: string; title: string; instructions: string; due_at: string; allowed_types: string[]; late_policy: "accept" | "block"; graders: string[]; rubric: { label: string; max_points: number }[]; publish: boolean };
     result: string;
   };
-  reschedule_assignment: { args: { id: string; due_at: string }; result: void };
   delete_assignment: { args: { id: string }; result: string[] };
   set_assignment_graders: { args: { assignment_id: string; graders: string[] }; result: void };
   begin_submission: { args: { assignment_id: string; files: UploadIntent[] }; result: { submission_id: string; version: number; files: { id: string; storage_path: string; name: string }[] } };

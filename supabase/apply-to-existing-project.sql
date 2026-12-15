@@ -1553,7 +1553,7 @@ revoke execute on function private.sync_sessions(uuid) from public, anon, authen
 
 
 -- ===== migrations/0010_manage_assignments.sql =====
--- SMELearn: instructors edit, reschedule and delete assignments.
+-- SMELearn: instructors edit (including the due date) and delete assignments.
 --
 -- Editing used to recreate the rubric every time, which would detach scores
 -- already given (grades point at rubric lines). Now an unchanged rubric is left
@@ -1626,20 +1626,6 @@ begin
   return v_id;
 end $$;
 
-create function public.reschedule_assignment(p_id uuid, p_due_at timestamptz) returns void
-language plpgsql security definer set search_path = '' as $$
-declare a public.assignments; c public.courses;
-begin
-  select * into a from public.assignments where id = p_id for update;
-  perform private.need(a.id is not null and public.teaches(a.course_id));
-  select * into c from public.courses where id = a.course_id;
-  perform private.need(c.status <> 'closed', 'This course is closed.');
-  perform private.need(p_due_at is not null and p_due_at > now(), 'Pick a date and time in the future', 'due');
-  update public.assignments set due_at = p_due_at where id = p_id;
-  perform private.due_changed(p_id, p_due_at);
-  perform private.audit('courses', 'assignments.reschedule', private.name_of(auth.uid()) || ' changed the due date of ' || a.title, c.name);
-end $$;
-
 -- Deletes the assignment with its submissions, grades and feedback. Returns the
 -- stored files, which the server then removes from Storage.
 create function public.delete_assignment(p_id uuid) returns text[]
@@ -1660,8 +1646,8 @@ begin
   return v_paths;
 end $$;
 
-revoke execute on function public.reschedule_assignment(uuid, timestamptz), public.delete_assignment(uuid) from public, anon;
-grant execute on function public.reschedule_assignment(uuid, timestamptz), public.delete_assignment(uuid) to authenticated;
+revoke execute on function public.delete_assignment(uuid) from public, anon;
+grant execute on function public.delete_assignment(uuid) to authenticated;
 
 
 -- ===== backfill-existing-users.sql =====

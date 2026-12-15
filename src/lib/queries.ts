@@ -459,7 +459,7 @@ function stateOf(sub: Submission | undefined, grade: Grade | undefined, hold: Gr
   return "todo";
 }
 
-/** What the edit, reschedule and delete controls need to know about an assignment. */
+/** What the edit and delete controls need to know about an assignment. */
 function editable(w: Awaited<ReturnType<typeof courseWork>>, a: Assignment) {
   const subs = w.subs.filter((s) => s.assignment_id === a.id && s.current_version > 0);
   const ids = new Set(subs.map((s) => s.id));

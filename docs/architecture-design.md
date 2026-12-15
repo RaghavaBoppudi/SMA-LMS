@@ -235,8 +235,7 @@ A student cannot be made an instructor or administrator directly; those roles ar
 | `decide_enrollment` | Course instructor | Seats counted under a row lock |
 | `close_course` | Course instructor only | Administrators refused by design; sets file expiry from `app_settings` |
 | `add_course_grader` | Course instructor | The email must belong to an existing grader account |
-| `upsert_assignment` | Instructor | Chosen graders hold the grader role; the rubric is fixed once work has been graded |
-| `reschedule_assignment` | Instructor | New due date is in the future; late marks are cleared on work that is now on time |
+| `upsert_assignment` | Instructor | Chosen graders hold the grader role; the rubric is fixed once work has been graded; a later due date clears late marks on work that is now on time |
 | `delete_assignment` | Instructor | Course is open; submissions and grades are deleted with it, and the server removes the uploaded files |
 | `begin_submission`, `finish_submission` | Student | Enrolled; deadline and late rule; allowed types; size limit; no executable files; file checks passed |
 | `claim_submission` | Grader on the assignment, instructor | No other hold younger than 30 minutes |
