@@ -39,8 +39,8 @@ function syncSessions(S: Store, courseId: string) {
   }
   const future = (iso: string) => Date.parse(iso) > Date.now();
   S.sessions = S.sessions.filter((s) => !(s.course_id === courseId && s.from_schedule && future(s.starts_at) && !plan.includes(s.starts_at)));
-  for (const p of plan) if (future(p) && !S.sessions.some((s) => s.course_id === courseId && s.starts_at === p))
-    S.sessions.push({ id: randomUUID(), course_id: courseId, starts_at: p, topic: "Live class", duration_min: x.meet_duration_min, status: "scheduled", from_schedule: true, note: null, created_at: now(), updated_at: now(), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
+  for (const p of plan) if (future(p) && !S.sessions.some((s) => s.course_id === courseId && (s.starts_at === p || s.planned_at === p)))
+    S.sessions.push({ id: randomUUID(), course_id: courseId, starts_at: p, planned_at: p, topic: "Live class", duration_min: x.meet_duration_min, status: "scheduled", from_schedule: true, note: null, created_at: now(), updated_at: now(), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
   for (const s of S.sessions) if (s.course_id === courseId && s.from_schedule && future(s.starts_at) && s.duration_min !== x.meet_duration_min) Object.assign(s, { duration_min: x.meet_duration_min, updated_at: now() });
 }
 
@@ -265,7 +265,7 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
       return s!.id;
     }
     const id = randomUUID();
-    c.S.sessions.push({ id, course_id: a.course_id, starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? 90, status: "scheduled", from_schedule: false, note: null, created_at: now(), updated_at: now(), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
+    c.S.sessions.push({ id, course_id: a.course_id, starts_at: a.starts_at, topic: a.topic.trim(), duration_min: a.duration_min ?? 90, status: "scheduled", from_schedule: false, planned_at: null, note: null, created_at: now(), updated_at: now(), attendance_synced_at: null, zoom_instance: null, zoom_unmatched: [] });
     return id;
   },
   set_session_status(c, a) {

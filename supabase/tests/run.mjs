@@ -174,6 +174,12 @@ const after2 = (await db.query("select count(*)::int n, count(*) filter (where s
 ok(after2.n === 16 && after2.c === 2 && after2.m === 60, "changing to Tue & Thu keeps the cancelled Tue and Thu, drops the rest and applies the new length");
 ok(await rpc(inst, "cancel_sessions", { course_id: course, from: "2027-01-12", to: null, cancel: false }) === 1, "a single cancelled day can be put back");
 await fails(rpc(inst, "cancel_sessions", { course_id: course, from: "2027-01-20", to: "2027-01-10", cancel: true }), /on or after/, "an end date before the start is refused");
+const moving = (await db.query("select id from public.sessions where course_id = $1 and starts_at = '2027-01-19T16:00:00Z'", [course])).rows[0].id;
+await rpc(inst, "upsert_session", { id: moving, course_id: course, topic: "Live class", starts_at: "2027-01-20T16:00:00Z" });
+await rpc(inst, "set_course_schedule", { course_id: course, days: [2, 4], time: "21:30", duration_min: 60, schedule_text: "Tue & Thu · 9:30 PM IST" });
+const slots = (await as(stu, "select id, starts_at from public.sessions where course_id = $1 and starts_at in ('2027-01-19T16:00:00Z', '2027-01-20T16:00:00Z')", [course]));
+ok(slots.length === 1 && slots[0].id === moving && new Date(slots[0].starts_at).toISOString() === "2027-01-20T16:00:00.000Z", "a rescheduled class stays moved and the schedule doesn't refill its old slot");
+ok((await db.query("select count(*)::int n from public.sessions where course_id = $1", [course])).rows[0].n === 16, "saving the schedule again adds no extra class");
 await rpc(stu, "mark_seen", { course_id: course, sections: ["sessions"] });
 ok((await as(stu, "select section from public.section_seen where section = 'sessions'")).length === 1, "students can mark Sessions as seen");
 
@@ -186,6 +192,8 @@ const [early, soon, live] = [await mk("30 minutes"), await mk("8 minutes"), awai
 ok((await as(stu, "select * from public.course_zoom")).length === 0, "students can't read the Zoom link from the table");
 ok((await as(inst, "select url from public.course_zoom where course_id = $1", [course]))[0]?.url.includes("zoom.us"), "the instructor can read the Zoom link");
 ok((await as(stu, "select has_zoom from public.courses where id = $1", [course]))[0]?.has_zoom === true, "students see that a link is posted");
+ok((await db.query("select join_open_min from public.app_settings where id = 1")).rows[0].join_open_min === 30, "students can join from 30 minutes before by default");
+await rpc(admin, "set_join_window", { min: 10 });
 await fails(rpc(stu, "join_session", { session_id: early }), /opens 10 minutes before/, "joining 30 minutes early is refused");
 ok((await db.query("select count(*)::int n from public.attendance where session_id = $1", [early])).rows[0].n === 0, "a refused join is not recorded");
 ok((await rpc(stu, "join_session", { session_id: soon })).includes("zoom.us"), "8 minutes before the start the student gets the link");
