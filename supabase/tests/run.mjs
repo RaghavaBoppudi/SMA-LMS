@@ -157,6 +157,37 @@ ok((await db.query("select count(*)::int n from public.email_outbox where templa
 ok((await as(admin, "select summary from public.audit_log where kind = 'grades'")).length >= 2, "grade changes are in the activity log");
 ok((await as(inst, "select * from public.audit_log")).length === 0, "only admins read the activity log");
 
+console.log("Editing, rescheduling and deleting assignments");
+const edit = (over = {}) => rpc(inst, "upsert_assignment", { id: asg, course_id: course, title: "Week 1: NumPy arrays", instructions: "Notebook", due_at: new Date(Date.now() + 8 * 864e5).toISOString(),
+  allowed_types: ["ipynb", "py"], late_policy: "accept", graders: [grader, g2], rubric: [{ label: "Correctness", max_points: 6 }, { label: "Style", max_points: 4 }], publish: true, ...over });
+const mailsBefore = (await db.query("select count(*)::int n from public.email_outbox where template = 'assignment-published'")).rows[0].n;
+await edit();
+ok((await as(stu, "select title from public.assignments where id = $1", [asg]))[0]?.title === "Week 1: NumPy arrays", "the instructor can edit an assignment and students see it");
+ok((await as(inst, "select id from public.rubric_criteria where assignment_id = $1 order by position", [asg])).map((r) => r.id).join() === crit.map((r) => r.id).join(), "editing keeps the rubric lines that grades point at");
+ok((await db.query("select count(*)::int n from public.email_outbox where template = 'assignment-published'")).rows[0].n === mailsBefore, "editing sends no second 'published' email");
+await fails(edit({ rubric: [{ label: "Correctness", max_points: 10 }] }), /can’t change once/, "the rubric is locked once work is graded");
+await rpc(inst, "upsert_assignment", { id: anyType, course_id: course, title: "Open upload", instructions: "", due_at: new Date(Date.now() + 864e5).toISOString(), allowed_types: [], late_policy: "accept", graders: [], rubric: [{ label: "Done", max_points: 5 }], publish: true });
+ok((await as(stu, "select points from public.assignments where id = $1", [anyType]))[0]?.points == 5, "an ungraded assignment's rubric can change");
+await fails(rpc(stu, "reschedule_assignment", { id: asg, due_at: new Date(Date.now() + 864e5).toISOString() }), /permission/, "students can't change a due date");
+await fails(rpc(inst, "reschedule_assignment", { id: asg, due_at: new Date(Date.now() - 864e5).toISOString() }), /in the future/, "a due date can't be moved into the past");
+await db.query("update public.submissions set is_late = true, submitted_at = now() where id = $1", [sub]);
+const newDue = new Date(Date.now() + 10 * 864e5).toISOString();
+await rpc(inst, "reschedule_assignment", { id: asg, due_at: newDue });
+ok((await db.query("select is_late from public.submissions where id = $1", [sub])).rows[0].is_late === false, "extending the due date clears 'late' on work that is now on time");
+ok((await db.query("select data->>'due_at' d from public.email_outbox where template = 'assignment-published' and status = 'queued' and data->>'assignment_id' = $1", [asg])).rows.every((r) => Date.parse(r.d) === Date.parse(newDue)), "waiting emails carry the new date");
+await fails(rpc(grader, "delete_assignment", { id: asg }), /permission/, "graders can't delete an assignment");
+await fails(rpc(stu, "delete_assignment", { id: asg }), /permission/, "students can't delete an assignment");
+const temp = await rpc(inst, "upsert_assignment", { course_id: course, title: "Temporary", instructions: "", due_at: newDue, allowed_types: [], late_policy: "accept", graders: [], rubric: [{ label: "Done", max_points: 1 }], publish: true });
+const tb = await rpc(stu, "begin_submission", { assignment_id: temp, files: [{ name: "t.txt", size: 5, type: "text/plain" }] });
+await rpc(stu, "finish_submission", { submission_id: tb.submission_id, version: 1, checks: [{ file_id: tb.files[0].id, ok: true, note: null, zip_listing: null }] });
+const [tc] = await as(inst, "select id from public.rubric_criteria where assignment_id = $1", [temp]);
+await rpc(inst, "save_grade", { submission_id: tb.submission_id, criterion_scores: { [tc.id]: 1 }, feedback: "" });
+const gone = await rpc(inst, "delete_assignment", { id: temp });
+ok(gone.length === 1 && gone[0] === tb.files[0].storage_path, "deleting returns the uploaded files to remove");
+ok((await db.query("select (select count(*) from public.submissions where assignment_id = $1)::int + (select count(*) from public.grades where submission_id = $2)::int + (select count(*) from public.assignments where id = $1)::int n", [temp, tb.submission_id])).rows[0].n === 0, "its submissions and grades go with it");
+ok((await db.query("select detail from public.audit_log where action = 'assignments.delete'")).rows[0]?.detail?.includes("1 submission"), "the deletion is in the activity log");
+ok((await db.query("select count(*)::int n from public.email_outbox where status = 'queued' and data->>'assignment_id' = $1", [temp])).rows[0].n === 0, "waiting emails about it are dropped");
+
 console.log("Weekly schedule and cancelling classes");
 await fails(rpc(stu, "set_course_schedule", { course_id: course, days: [1, 2, 3, 4, 5], time: "21:30", duration_min: 90, schedule_text: "x" }), /permission/, "students can't set the schedule");
 await fails(rpc(inst, "set_course_schedule", { course_id: course, days: [], time: "21:30", duration_min: 90, schedule_text: "x" }), /Pick at least one day/, "a schedule needs at least one day");

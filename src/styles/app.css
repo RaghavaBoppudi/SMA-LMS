@@ -15,3 +15,9 @@ a.row,a.ni,.tabs a,.seg a,.tabbar a,.chip{color:inherit}
 .prev iframe{width:100%;height:520px;border:0;display:block;background:var(--card)}
 .prev .md{font:15px/1.55 var(--font);white-space:pre-wrap;color:var(--ink-body)}
 .signin .demo-hint{margin-top:28px;font-size:13px;color:var(--ink2)}
+/* a list row with its own buttons underneath (assignments) */
+.rowx+.rowx{border-top:1px solid var(--line2)}
+.rowx .actions{padding:0 18px 14px 56px;gap:10px}
+@media(max-width:600px){.rowx .actions{padding-left:18px}}
+/* tabs scroll sideways on a phone instead of overlapping */
+.tabs>*{flex:none}

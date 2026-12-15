@@ -6,7 +6,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as A from "@/lib/actions";
 import type { Result } from "@/lib/actions";
-import { Sheet, toast, useAct } from "@/components/client";
+import { Confirm, DeleteWarning, Sheet, SheetForm, toast, useAct } from "@/components/client";
+import type { EditableAssignment } from "@/lib/queries";
 import { Av, I } from "@/components/ui";
 
 const clearErrs = (f: HTMLElement) => {
@@ -42,17 +43,29 @@ export function AnnounceForm({ courseId }: { courseId: string }) {
   );
 }
 
-// ---------------- new assignment ----------------
+// ---------------- new and edit assignment ----------------
 const TYPES = ["any", "ipynb", "py", "sql", "csv", "pdf", "docx", "zip"];
 
-export function AssignmentSheet({ courseId, graders }: { courseId: string; graders: { id: string; name: string }[] }) {
+/** "New assignment", or with `a`, "Edit" for an existing one. */
+export function AssignmentSheet({ courseId, graders, a }: { courseId: string; graders: { id: string; name: string }[]; a?: EditableAssignment }) {
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      {a ? <button type="button" className="btn s sm" onClick={() => setOpen(true)}>Edit</button>
+        : <button type="button" className="btn p" onClick={() => setOpen(true)}><I n="plus" />New assignment</button>}
+      {open && <AssignmentForm courseId={courseId} graders={graders} a={a} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; graders: { id: string; name: string }[]; a?: EditableAssignment; onClose: () => void }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const { act, pending } = useAct();
-  const [types, setTypes] = useState<string[]>(["ipynb"]);
-  const [pick, setPick] = useState<string[]>(graders.map((g) => g.id));
-  const [rub, setRub] = useState<{ label: string; pts: string }[]>([{ label: "Correctness", pts: "6" }, { label: "Code quality", pts: "2" }, { label: "Explanation", pts: "2" }]);
+  const [types, setTypes] = useState<string[]>(a?.types ?? ["ipynb"]);
+  const [pick, setPick] = useState<string[]>(a?.graders ?? graders.map((g) => g.id));
+  const [rub, setRub] = useState<{ label: string; pts: string }[]>(a?.rubric ?? [{ label: "Correctness", pts: "6" }, { label: "Code quality", pts: "2" }, { label: "Explanation", pts: "2" }]);
+  const locked = !!a?.graded; // scores point at these lines
   const total = rub.reduce((t, r) => t + (Number(r.pts) || 0), 0);
   const toggle = (arr: string[], set: (v: string[]) => void, v: string) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   const toggleType = (t: string) => setTypes((cur) => (t === "any" ? (cur.includes("any") ? [] : ["any"]) : cur.includes(t) ? cur.filter((x) => x !== t) : [...cur.filter((x) => x !== "any"), t]));
@@ -62,29 +75,26 @@ export function AssignmentSheet({ courseId, graders }: { courseId: string; grade
     clearErrs(f);
     const v = (n: string) => (f.querySelector(`[name="${n}"]`) as HTMLInputElement).value;
     const r = await act(() => A.saveAssignment({
-      courseId, title: v("title"), instructions: v("instructions"), dueDate: v("due"), dueTime: v("dueTime"), lateBlock: v("late") === "block",
+      id: a?.id, courseId, title: v("title"), instructions: v("instructions"), dueDate: v("due"), dueTime: v("dueTime"), lateBlock: v("late") === "block",
       types, graders: pick, rubric: rub.map((x) => ({ label: x.label, max_points: Number(x.pts) })),
     }));
     if (r.ok) {
-      setOpen(false);
-      if (typeof r.data === "string") router.push(`/assignments/${r.data}/submissions`);
+      onClose();
+      if (!a && typeof r.data === "string") router.push(`/assignments/${r.data}/submissions`);
     } else showErr(f, r);
   };
 
   return (
-    <>
-      <button type="button" className="btn p" onClick={() => setOpen(true)}><I n="plus" />New assignment</button>
-      {open && (
-        <Sheet title="New assignment" ok="Publish" busy={pending} onOk={submit} onClose={() => setOpen(false)}>
+        <Sheet title={a ? "Edit assignment" : "New assignment"} ok={a ? "Save" : "Publish"} busy={pending} onOk={submit} onClose={onClose}>
           <div className="form" ref={box}>
-            <label className="fl"><span>Title</span><input className="inp" name="title" placeholder="Week 5: Logistic regression" /><div className="err" data-err="title" /></label>
-            <label className="fl"><span>Instructions</span><textarea className="inp" name="instructions" placeholder="What should students hand in?" /></label>
+            <label className="fl"><span>Title</span><input className="inp" name="title" defaultValue={a?.title} placeholder="Week 5: Logistic regression" /><div className="err" data-err="title" /></label>
+            <label className="fl"><span>Instructions</span><textarea className="inp" name="instructions" defaultValue={a?.instructions} placeholder="What should students hand in?" /></label>
             <div className="two">
-              <label className="fl"><span>Due date</span><input className="inp" type="date" name="due" /><div className="err" data-err="due" /></label>
-              <label className="fl"><span>Time (IST)</span><input className="inp" type="time" name="dueTime" defaultValue="21:30" /></label>
+              <label className="fl"><span>Due date</span><input className="inp" type="date" name="due" defaultValue={a?.due} /><div className="err" data-err="due" /></label>
+              <label className="fl"><span>Time (IST)</span><input className="inp" type="time" name="dueTime" defaultValue={a?.dueTime ?? "21:30"} /></label>
             </div>
             <label className="fl"><span>Late work</span>
-              <select className="inp" name="late" defaultValue="accept"><option value="accept">Accept, marked late</option><option value="block">Don’t accept</option></select>
+              <select className="inp" name="late" defaultValue={a?.lateBlock ? "block" : "accept"}><option value="accept">Accept, marked late</option><option value="block">Don’t accept</option></select>
             </label>
             <div className="fl"><span>Accepted files</span>
               <div className="chips" data-name="types">
@@ -111,22 +121,44 @@ export function AssignmentSheet({ courseId, graders }: { courseId: string; grade
               <div className="list">
                 {rub.map((r, i) => (
                   <div className="rub" key={i}>
-                    <input className="inp sm" style={{ width: "100%" }} value={r.label} placeholder="Criterion" aria-label="Criterion name"
+                    <input className="inp sm" style={{ width: "100%" }} value={r.label} placeholder="Criterion" aria-label="Criterion name" readOnly={locked}
                       onChange={(e) => setRub(rub.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-                    <input className="inp sm" style={{ width: 72, textAlign: "center" }} value={r.pts} inputMode="numeric" aria-label="Points"
+                    <input className="inp sm" style={{ width: 72, textAlign: "center" }} value={r.pts} inputMode="numeric" aria-label="Points" readOnly={locked}
                       onChange={(e) => setRub(rub.map((x, j) => (j === i ? { ...x, pts: e.target.value.replace(/[^0-9.]/g, "") } : x)))} />
-                    <button type="button" className="btn d sm" aria-label="Remove criterion" disabled={rub.length < 2} onClick={() => setRub(rub.filter((_, j) => j !== i))}><I n="minus_circle" /></button>
+                    <button type="button" className="btn d sm" aria-label="Remove criterion" disabled={locked || rub.length < 2} onClick={() => setRub(rub.filter((_, j) => j !== i))}><I n="minus_circle" /></button>
                   </div>
                 ))}
               </div>
               <input type="hidden" name="rubric" />
               <div className="err" data-err="rubric" />
-              <button type="button" className="btn t sm" onClick={() => setRub([...rub, { label: "", pts: "" }])}><I n="plus" />Add criterion</button>
+              {locked ? <small>The rubric can’t change because work has been graded.</small> : <button type="button" className="btn t sm" onClick={() => setRub([...rub, { label: "", pts: "" }])}><I n="plus" />Add criterion</button>}
             </div>
           </div>
         </Sheet>
-      )}
-    </>
+  );
+}
+
+/** Edit, Change due date and Delete for one assignment. */
+export function AssignmentActions({ courseId, graders, a }: { courseId: string; graders: { id: string; name: string }[]; a: EditableAssignment }) {
+  const [ask, setAsk] = useState(false);
+  const { act, pending } = useAct();
+  const del = () => { setAsk(false); act(() => A.deleteAssignment(a.id, courseId), { go: true }); };
+  return (
+    <div className="actions">
+      <AssignmentSheet courseId={courseId} graders={graders} a={a} />
+      <SheetForm trigger={{ label: "Change due date", cls: "s sm" }} title="Change due date" ok="Save" action={A.rescheduleAssignment.bind(null, a.id)}>
+        <div className="two">
+          <label className="fl"><span>Due date</span><input className="inp" type="date" name="due" defaultValue={a.due} /><div className="err" data-err="due" /></label>
+          <label className="fl"><span>Time (IST)</span><input className="inp" type="time" name="dueTime" defaultValue={a.dueTime} /></label>
+        </div>
+        <small className="note" style={{ margin: 0 }}>Work handed in before the new date is no longer marked late.</small>
+      </SheetForm>
+      <button type="button" className="btn d sm" disabled={pending} onClick={() => setAsk(true)}>Delete</button>
+      {ask && (a.submitted ? (
+        <DeleteWarning title={`Delete ${a.title}?`} ok="Delete assignment" onClose={() => setAsk(false)} onOk={del}
+          items={["The assignment and its rubric", `${a.submitted} submission${a.submitted === 1 ? "" : "s"}, and the uploaded files`, ...(a.graded ? [`${a.graded} grade${a.graded === 1 ? "" : "s"} and feedback`] : [])]} />
+      ) : <Confirm title={`Delete ${a.title}?`} msg="No one has submitted yet. This can’t be undone." ok="Delete" onClose={() => setAsk(false)} onOk={del} />)}
+    </div>
   );
 }
 

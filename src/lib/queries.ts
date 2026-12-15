@@ -1,3 +1,4 @@
+import { utcToZoned } from "./format";
 import "server-only";
 // Screen queries. Each reads through getDb(), so the same code runs against the
 // mock store or Supabase, and row-level security decides what comes back.
@@ -458,6 +459,21 @@ function stateOf(sub: Submission | undefined, grade: Grade | undefined, hold: Gr
   return "todo";
 }
 
+/** What the edit, reschedule and delete controls need to know about an assignment. */
+function editable(w: Awaited<ReturnType<typeof courseWork>>, a: Assignment) {
+  const subs = w.subs.filter((s) => s.assignment_id === a.id && s.current_version > 0);
+  const ids = new Set(subs.map((s) => s.id));
+  const due = utcToZoned(a.due_at, "Asia/Kolkata");
+  return {
+    id: a.id, title: a.title, instructions: a.instructions, due: due.ymd, dueTime: due.hhmm, lateBlock: a.late_policy === "block",
+    types: a.allowed_types.length ? a.allowed_types : ["any"],
+    graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => g.grader_id),
+    rubric: w.rubric.filter((r) => r.assignment_id === a.id).sort((x, y) => x.position - y.position).map((r) => ({ label: r.label, pts: String(r.max_points) })),
+    submitted: subs.length, graded: w.grades.filter((g) => ids.has(g.submission_id)).length,
+  };
+}
+export type EditableAssignment = ReturnType<typeof editable>;
+
 export async function courseAssignmentsStaff(courseId: string) {
   const db = await getDb();
   const w = await courseWork(db, courseId);
@@ -469,6 +485,7 @@ export async function courseAssignmentsStaff(courseId: string) {
       graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => w.people.get(g.grader_id) ?? ""),
       drafts: subs.filter((s) => gm.get(s.id)?.status === "draft").length,
       ungraded: subs.filter((s) => !gm.get(s.id)).length,
+      edit: editable(w, a),
     };
   });
 }
@@ -534,7 +551,7 @@ export async function submissionsFor(v: Viewer, assignmentId: string) {
     assignment: a, course,
     graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "" })),
     courseGraders: w.cgs.map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "" })),
-    rows,
+    rows, edit: editable(w, a),
   };
 }
 

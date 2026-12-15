@@ -171,6 +171,11 @@ const activeDomainCourse = (c: Ctx, studentId: string, domainId: string, except?
 const plural = (n: number) => `${n} course${n > 1 ? "s" : ""}`;
 const isStaffGrader = (p?: Profile) => !!p && p.status === "active" && (p.role === "grader" || p.role === "instructor" || p.role === "admin");
 
+/** A later due date clears "late" on work that is now on time; an earlier one never adds it. */
+function dueChanged(c: Ctx, id: string, due: string) {
+  for (const s of c.S.submissions) if (s.assignment_id === id && s.is_late && s.submitted_at && Date.parse(s.submitted_at) <= Date.parse(due)) s.is_late = false;
+}
+
 const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] } = {
   complete_onboarding(c, a) {
     need(c.active);
@@ -351,21 +356,54 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     const allowed = new Set(c.S.course_graders.filter((x) => x.course_id === a.course_id).map((x) => x.grader_id));
     need(a.graders.every((gid) => allowed.has(gid) && isStaffGrader(c.S.profiles.find((p) => p.id === gid))), "Pick graders who are on this course.");
     const points = a.rubric.reduce((s, r) => s + r.max_points, 0);
-    let id = a.id;
+    let id = a.id, same = false;
     if (id) {
       const x = c.assignmentOf(id);
       need(x && x.course_id === a.course_id);
+      need(c.courseOf(a.course_id)!.status !== "closed", "This course is closed.");
+      const key = (rs: { label: string; max_points: number }[]) => JSON.stringify(rs.map((r) => [r.label.trim(), Number(r.max_points)]));
+      same = key(a.rubric) === key(c.S.rubric_criteria.filter((r) => r.assignment_id === id).sort((p, q) => p.position - q.position));
+      need(same || !c.S.submissions.some((s) => s.assignment_id === id && c.S.grades.some((g) => g.submission_id === s.id)), "The rubric can’t change once work has been graded.");
       Object.assign(x!, { title: a.title.trim(), instructions: a.instructions, due_at: a.due_at, points, allowed_types: a.allowed_types, late_policy: a.late_policy, published_at: x!.published_at ?? (a.publish ? now() : null) });
-      c.S.rubric_criteria = c.S.rubric_criteria.filter((r) => r.assignment_id !== id);
+      dueChanged(c, id, a.due_at);
+      if (!same) c.S.rubric_criteria = c.S.rubric_criteria.filter((r) => r.assignment_id !== id);
     } else {
       id = randomUUID();
       c.S.assignments.push({ id, course_id: a.course_id, title: a.title.trim(), instructions: a.instructions, due_at: a.due_at, points, allowed_types: a.allowed_types, late_policy: a.late_policy, published_at: a.publish ? now() : null, created_at: now() });
     }
-    a.rubric.forEach((r, i) => c.S.rubric_criteria.push({ id: `${id}-r${i + 1}`, assignment_id: id!, label: r.label.trim(), max_points: r.max_points, position: i }));
+    if (!same) a.rubric.forEach((r, i) => c.S.rubric_criteria.push({ id: `${id}-r${i + 1}`, assignment_id: id!, label: r.label.trim(), max_points: r.max_points, position: i }));
     c.S.assignment_graders = c.S.assignment_graders.filter((x) => x.assignment_id !== id);
     a.graders.forEach((gid) => c.S.assignment_graders.push({ assignment_id: id!, grader_id: gid }));
-    if (a.publish) audit(c, "courses", "assignments.publish", `${nameOf(c, c.uid)} published ${a.title.trim()}`, c.courseOf(a.course_id)!.name);
+    if (a.id) audit(c, "courses", "assignments.update", `${nameOf(c, c.uid)} edited ${a.title.trim()}`, c.courseOf(a.course_id)!.name);
+    else if (a.publish) audit(c, "courses", "assignments.publish", `${nameOf(c, c.uid)} published ${a.title.trim()}`, c.courseOf(a.course_id)!.name);
     return id!;
+  },
+  reschedule_assignment(c, a) {
+    const x = c.assignmentOf(a.id);
+    need(x && c.teaches(x.course_id));
+    need(c.courseOf(x!.course_id)!.status !== "closed", "This course is closed.");
+    need(Date.parse(a.due_at) > Date.now(), "Pick a date and time in the future");
+    x!.due_at = a.due_at;
+    dueChanged(c, a.id, a.due_at);
+    audit(c, "courses", "assignments.reschedule", `${nameOf(c, c.uid)} changed the due date of ${x!.title}`, c.courseOf(x!.course_id)!.name);
+  },
+  delete_assignment(c, a) {
+    const x = c.assignmentOf(a.id);
+    need(x && c.teaches(x.course_id));
+    const course = c.courseOf(x!.course_id)!;
+    need(course.status !== "closed", "This course is closed.");
+    const S = c.S, subs = new Set(S.submissions.filter((s) => s.assignment_id === a.id).map((s) => s.id));
+    const n = S.submissions.filter((s) => subs.has(s.id) && s.current_version > 0).length;
+    const paths = S.submission_files.filter((f) => subs.has(f.submission_id) && !f.deleted_at).map((f) => f.storage_path);
+    S.grades = S.grades.filter((g) => !subs.has(g.submission_id));
+    S.grading_holds = S.grading_holds.filter((h) => !subs.has(h.submission_id));
+    S.submission_files = S.submission_files.filter((f) => !subs.has(f.submission_id));
+    S.submissions = S.submissions.filter((s) => !subs.has(s.id));
+    S.rubric_criteria = S.rubric_criteria.filter((r) => r.assignment_id !== a.id);
+    S.assignment_graders = S.assignment_graders.filter((g) => g.assignment_id !== a.id);
+    S.assignments = S.assignments.filter((y) => y.id !== a.id);
+    audit(c, "courses", "assignments.delete", `${nameOf(c, c.uid)} deleted ${x!.title}`, `${course.name} · ${n} submission${n === 1 ? "" : "s"}`);
+    return paths;
   },
   set_assignment_graders(c, a) {
     const x = c.assignmentOf(a.assignment_id);

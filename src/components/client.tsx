@@ -95,11 +95,11 @@ export function Sheet({ title, ok, onOk, onClose, children, danger, disabled, bu
     <Layer onClose={onClose}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={box}>
         <div className="sh">
-          <button className="btn t" type="button" onClick={onClose}>Cancel</button>
-          <b>{title}</b>
           <button className={`btn ${danger ? "dd" : "p"} sm`} type="button" onClick={onOk} disabled={disabled || busy}>
             <BusyLabel busy={busy}>{ok}</BusyLabel>
           </button>
+          <b>{title}</b>
+          <button className={`btn ${danger ? "t" : "dd"} sm`} type="button" onClick={onClose}>Cancel</button>
         </div>
         <div className="sb">{children}</div>
       </div>
@@ -121,8 +121,8 @@ export function Confirm({ title, msg, ok, red = true, onOk, onClose }: { title: 
   );
 }
 
-/** Warning before deleting an account: what goes, that it can't be undone, and typing DELETE to confirm. */
-export function DeleteWarning({ title, items, keeps, onOk, onClose }: { title: string; items: string[]; keeps?: string; onOk: () => void; onClose: () => void }) {
+/** Warning before deleting an account or an assignment with work in it: what goes, that it can't be undone, and typing DELETE to confirm. */
+export function DeleteWarning({ title, items, keeps, ok = "Delete account", onOk, onClose }: { title: string; items: string[]; keeps?: string; ok?: string; onOk: () => void; onClose: () => void }) {
   const [typed, setTyped] = useState("");
   const ready = typed.trim().toUpperCase() === "DELETE";
   return (
@@ -144,7 +144,7 @@ export function DeleteWarning({ title, items, keeps, onOk, onClose }: { title: s
         </div>
         <div className="ab">
           <button type="button" onClick={onClose} autoFocus>Cancel</button>
-          <button type="button" className="red" disabled={!ready} style={ready ? undefined : { opacity: 0.4, cursor: "not-allowed" }} onClick={() => ready && onOk()}>Delete account</button>
+          <button type="button" className="red" disabled={!ready} style={ready ? undefined : { opacity: 0.4, cursor: "not-allowed" }} onClick={() => ready && onOk()}>{ok}</button>
         </div>
       </div>
     </Layer>

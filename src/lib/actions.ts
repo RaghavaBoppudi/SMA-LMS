@@ -331,6 +331,31 @@ export async function saveAssignment(input: {
     return { message: input.id ? "Assignment updated" : "Published. Students have been emailed.", data: id };
   });
 }
+export async function rescheduleAssignment(id: string, f: FormData) {
+  return run(async () => {
+    if (!str(f, "due")) fail("Pick a due date", "due");
+    await (await getDb()).rpc("reschedule_assignment", { id, due_at: zonedToUtc(str(f, "due"), str(f, "dueTime") || "23:59", "Asia/Kolkata") });
+    return "Due date changed. Students see the new date.";
+  });
+}
+/** Deletes the assignment and its submissions, then the uploaded files. Returns the course's Assignments tab. */
+export async function deleteAssignment(id: string, courseId: string): Promise<Result> {
+  return run(async () => {
+    const paths = await (await getDb()).rpc("delete_assignment", { id });
+    try {
+      if (isMock()) await removeObjects("submissions", paths);
+      else if (paths.length) {
+        const { createAdminClient } = await import("./supabase/admin");
+        const sb = createAdminClient();
+        for (let i = 0; i < paths.length; i += 500) {
+          const { error } = await sb.storage.from("submissions").remove(paths.slice(i, i + 500));
+          if (error) throw error;
+        }
+      }
+    } catch (e) { console.error("deleteAssignment: files left in storage", id, e); }
+    return { message: "Assignment deleted", data: `/courses/${courseId}/assignments` };
+  });
+}
 export async function setAssignmentGraders(assignmentId: string, graders: string[]) {
   return run(async () => {
     await (await getDb()).rpc("set_assignment_graders", { assignment_id: assignmentId, graders });

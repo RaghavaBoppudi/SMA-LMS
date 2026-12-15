@@ -235,7 +235,9 @@ A student cannot be made an instructor or administrator directly; those roles ar
 | `decide_enrollment` | Course instructor | Seats counted under a row lock |
 | `close_course` | Course instructor only | Administrators refused by design; sets file expiry from `app_settings` |
 | `add_course_grader` | Course instructor | The email must belong to an existing grader account |
-| `upsert_assignment` | Instructor | Chosen graders hold the grader role |
+| `upsert_assignment` | Instructor | Chosen graders hold the grader role; the rubric is fixed once work has been graded |
+| `reschedule_assignment` | Instructor | New due date is in the future; late marks are cleared on work that is now on time |
+| `delete_assignment` | Instructor | Course is open; submissions and grades are deleted with it, and the server removes the uploaded files |
 | `begin_submission`, `finish_submission` | Student | Enrolled; deadline and late rule; allowed types; size limit; no executable files; file checks passed |
 | `claim_submission` | Grader on the assignment, instructor | No other hold younger than 30 minutes |
 | `save_grade` | Grader on the assignment, instructor | Within points; always saved as draft |
@@ -508,7 +510,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 **Configuration.** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `EMAIL_FROM` and `CRON_SECRET`, set per environment. Locally they are kept in `.env.local`, which is excluded from version control. The Google OAuth client belongs to SMATech's Google Cloud project and is entered in Supabase; its consent screen must be set to "In production" before launch.
 
-**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0009 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
+**Infrastructure as code.** Tables, policies, functions and storage buckets are created by migrations, so environments cannot drift apart through dashboard changes. Migrations 0001 to 0010 are applied in order. Two generated one-paste scripts are provided: `supabase/setup-new-project.sql` for a new project (used for production), and `supabase/apply-to-existing-project.sql` for the development project that previously held the older LMS schema.
 
 ## 12. Security
 
@@ -548,7 +550,7 @@ Phase 1 currently runs against a single Supabase project. A separate staging pro
 
 | Test | Scope | Result (14 December 2026) |
 |---|---|---|
-| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, weekly schedule and cancelling, attendance (join presses, server-only sync, manual marks kept, privacy, threshold), outbox permissions, account deletion | 116 checks passed |
+| Database flow test (`npm run test:db`) | All migrations applied to an in-process Postgres; invitations, privacy, enrollment, seats, uploads and storage paths, grading holds, approval, audit, resubmission, deactivation, course closing, announcements without email, seen-section privacy, weekly schedule and cancelling, attendance (join presses, server-only sync, manual marks kept, privacy, threshold), outbox permissions, account deletion | 131 checks passed |
 | Upgrade test | The combined script applied over the previous LMS schema; existing users kept, administrator restored, demonstration accounts removed | Passed |
 | Zoom client test (`npm run test:zoom`) | Zoom faked: meeting ID from the link, double-encoded UUIDs, nearest occurrence, pagination, rate-limit retry, fallback without report access, matching by email then name, overlapping and repeated joins, unmatched list | 21 checks passed |
 | Live smoke test (`npm run test:live`) | Run against the SMATech Supabase project as real signed-in users: invitations, enrollment, direct upload to Storage, grading, release, abandoned-upload cleanup and account deletion; cleans up after itself | 27 checks passed |

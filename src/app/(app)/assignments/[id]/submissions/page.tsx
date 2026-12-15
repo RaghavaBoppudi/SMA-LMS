@@ -4,6 +4,7 @@ import { getViewer, submissionsFor } from "@/lib/queries";
 import { approveGrades } from "@/lib/actions";
 import { ActBtn } from "@/components/client";
 import { Empty, List, Pill, Row, Seg, GradeBadge } from "@/components/ui";
+import { AssignmentActions } from "@/components/views/course-client";
 import { GradersSheet } from "@/components/views/GradersSheet";
 import { fmtDue, fmtWhen } from "@/lib/format";
 
@@ -33,6 +34,7 @@ export default async function SubmissionsPage({ params, searchParams }: { params
   return (
     <div className="wrapc">
       <Hd back={{ href: `/courses/${c.id}/assignments`, label: c.name }} t={a.title} s={`Due ${fmtDue(a.due_at, IST)} IST · ${a.points} points`} eye={c.name} />
+      {c.status !== "closed" && <div style={{ margin: "-8px 0 16px" }}><AssignmentActions courseId={c.id} graders={d.courseGraders} a={d.edit} /></div>}
       <List>
         <Row t="Graders" s={d.graders.map((g) => g.name).join(", ") || "Only you"} ic="person_crop_circle_badge_checkmark" chev={false}
           rt={c.status !== "closed" ? <GradersSheet assignmentId={a.id} all={d.courseGraders} current={d.graders.map((g) => g.id)} /> : null} />

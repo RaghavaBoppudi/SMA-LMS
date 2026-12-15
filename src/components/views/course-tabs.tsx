@@ -6,7 +6,7 @@ import * as A from "@/lib/actions";
 import { ActBtn, SheetForm } from "@/components/client";
 import { Banner, BtnLink, Empty, Fl, I, List, Pill, Row, SecH, Seg, Av, GradeBadge } from "@/components/ui";
 import { JoinButton, MessageButton, ScheduleFields, SessionCard } from "./common";
-import { AnnounceForm, AssignmentSheet, CourseFileDrop, RequestsPicker } from "./course-client";
+import { AnnounceForm, AssignmentActions, AssignmentSheet, CourseFileDrop, RequestsPicker } from "./course-client";
 import { fmtDay, fmtDue, fmtLongDate, fmtSize, fmtTime, fmtWhen, parseSchedule, plural, relTime, startsLabel, tzLabel, utcToZoned } from "@/lib/format";
 
 type Ctx = { v: Viewer; cv: { course: CourseCard; teaches: boolean; adminView: boolean; enrolled: boolean }; sp: Record<string, string> };
@@ -97,9 +97,12 @@ export async function Assignments({ v, cv }: Ctx) {
       {c.status !== "closed" && <div className="actions right" style={{ margin: "-8px 0 14px" }}><AssignmentSheet courseId={c.id} graders={people.graders} /></div>}
       {rows.length ? (
         <List>
-          {rows.map(({ assignment: a, graders, drafts, ungraded }) => (
-            <Row key={a.id} t={a.title} s={`Due ${fmtDue(a.due_at, IST)} IST · Graders: ${graders.join(", ") || "you"}`} ic="doc_text" href={`/assignments/${a.id}/submissions`}
+          {rows.map(({ assignment: a, graders, drafts, ungraded, edit }) => (
+            <div key={a.id} className="rowx">
+            <Row t={a.title} s={`Due ${fmtDue(a.due_at, IST)} IST · Graders: ${graders.join(", ") || "you"}`} ic="doc_text" href={`/assignments/${a.id}/submissions`}
               rt={drafts ? <Pill c="o">{drafts} to approve</Pill> : ungraded ? <Pill>{ungraded} ungraded</Pill> : <Pill c="g">Up to date</Pill>} />
+            {c.status !== "closed" && <AssignmentActions courseId={c.id} graders={people.graders} a={edit} />}
+            </div>
           ))}
         </List>
       ) : <Empty ic="doc_text" t="No assignments yet" />}
