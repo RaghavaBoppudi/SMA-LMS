@@ -85,7 +85,7 @@ function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; g
   };
 
   return (
-        <Sheet title={a ? "Edit assignment" : "New assignment"} ok={a ? "Save" : "Publish"} busy={pending} onOk={submit} onClose={onClose}>
+        <Sheet title={a ? "Edit assignment" : "New assignment"} ok={a ? "Save" : "Publish"} okRight={!!a} busy={pending} onOk={submit} onClose={onClose}>
           <div className="form" ref={box}>
             <label className="fl"><span>Title</span><input className="inp" name="title" defaultValue={a?.title} placeholder="Week 5: Logistic regression" /><div className="err" data-err="title" /></label>
             <label className="fl"><span>Instructions</span><textarea className="inp" name="instructions" defaultValue={a?.instructions} placeholder="What should students hand in?" /></label>

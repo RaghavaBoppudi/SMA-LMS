@@ -84,22 +84,27 @@ function Layer({ children, onClose }: { children: ReactNode; onClose: () => void
   );
 }
 
-export function Sheet({ title, ok, onOk, onClose, children, danger, disabled, busy }: {
-  title: string; ok: string; onOk: () => void; onClose: () => void; children: ReactNode; danger?: boolean; disabled?: boolean; busy?: boolean;
+/** Header: the OK button on the left and Cancel on the right, or the other way round with `okRight`. */
+export function Sheet({ title, ok, onOk, onClose, children, danger, disabled, busy, okRight }: {
+  title: string; ok: string; onOk: () => void; onClose: () => void; children: ReactNode; danger?: boolean; disabled?: boolean; busy?: boolean; okRight?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setTimeout(() => (box.current?.querySelector("input:not([readonly]):not([type=hidden]),select,textarea") as HTMLElement | null)?.focus(), 60);
   }, []);
+  const okBtn = (
+    <button className={`btn ${danger ? "dd" : "p"} sm`} type="button" onClick={onOk} disabled={disabled || busy}>
+      <BusyLabel busy={busy}>{ok}</BusyLabel>
+    </button>
+  );
+  const cancelBtn = <button className={`btn ${danger ? "t" : "dd"} sm`} type="button" onClick={onClose}>Cancel</button>;
   return (
     <Layer onClose={onClose}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={box}>
         <div className="sh">
-          <button className={`btn ${danger ? "dd" : "p"} sm`} type="button" onClick={onOk} disabled={disabled || busy}>
-            <BusyLabel busy={busy}>{ok}</BusyLabel>
-          </button>
+          {okRight ? cancelBtn : okBtn}
           <b>{title}</b>
-          <button className={`btn ${danger ? "t" : "dd"} sm`} type="button" onClick={onClose}>Cancel</button>
+          {okRight ? okBtn : cancelBtn}
         </div>
         <div className="sb">{children}</div>
       </div>
