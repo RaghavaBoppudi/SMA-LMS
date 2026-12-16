@@ -113,3 +113,28 @@ export const Fl = ({ label, name, hint, children, opt }: { label: ReactNode; nam
     {hint && <small>{hint}</small>}
   </label>
 );
+
+/**
+ * An overview tile: what a section holds at a glance, and a way in. The whole
+ * tile is the link, so it is raised; the icon is a bare outline.
+ */
+/**
+ * A way into a section. Reads top to bottom as: what it is (t), the one fact worth knowing (v, in words,
+ * not a bare number), and quiet context (s). The chevron, on the title line like a list row's, says it opens.
+ */
+export function Tile({ href, t, v, s, ic, badge, tone = "" }: { href: string; t: ReactNode; v?: ReactNode; s?: ReactNode; ic?: string; badge?: number; tone?: "" | "o" | "r" }) {
+  return (
+    <Link href={href} className={`tile${tone ? " " + tone : ""}`}>
+      <span className="tl-h">
+        {ic && <i className="f7-icons lead" aria-hidden="true">{ic}</i>}
+        <span className="tl-t">{t}</span>
+        {badge ? <span className="nb" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span> : null}
+        <i className="f7-icons go" aria-hidden="true">chevron_right</i>
+      </span>
+      {v != null && <span className="tl-v">{v}</span>}
+      {s ? <span className="tl-s">{s}</span> : null}
+    </Link>
+  );
+}
+
+export const Tiles = ({ children, cols }: { children: ReactNode; cols?: 2 | 3 | 4 }) => <div className={`tiles${cols ? " c" + cols : ""}`}>{children}</div>;

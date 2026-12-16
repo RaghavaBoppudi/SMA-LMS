@@ -9,7 +9,6 @@ import { Banner, BtnLink, Empty, I, GradeBadge } from "@/components/ui";
 import { GradeForm, PreviewTabs } from "@/components/views/GradeForm";
 import { firstName, fmtSize, fmtWhen } from "@/lib/format";
 
-const IST = "Asia/Kolkata";
 const TEXT = new Set(["py", "sql", "csv", "txt", "md", "r", "json", "tsv", "html", "css", "js", "ts", "java", "c", "cpp", "yaml", "yml"]);
 const MAX_LINES = 400;
 
@@ -76,7 +75,7 @@ export default async function GradePage({ params }: { params: Promise<{ courseId
 
   return (
     <div className="wrapc">
-      <Hd back={back} t={student.full_name} s={`${a.title} · submitted ${fmtWhen(s.submitted_at!, IST)}${s.is_late ? " · late" : ""}`} eye={d.course.name} />
+      <Hd back={back} t={student.full_name} s={`${a.title} · submitted ${fmtWhen(s.submitted_at!, v.time_zone)}${s.is_late ? " · late" : ""}`} eye={d.course.name} />
       {held ? <Banner icon="lock">{d.heldBy || "Another grader"} has this open. You can look, but wait for them to finish before grading.</Banner>
         : !d.teaches ? <div className="hold"><I n="lock" /> Other graders can’t open this while you have it.</div>
         : g?.status === "draft" ? <Banner>Draft from {d.gradedBy}. Approve it to release it to {stu}, or change the scores first.</Banner>

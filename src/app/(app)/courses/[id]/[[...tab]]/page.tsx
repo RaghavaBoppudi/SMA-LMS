@@ -5,7 +5,7 @@ import { courseBadges, courseFor, getViewer } from "@/lib/queries";
 import { ActBtn, LinkBusy, MarkSeen } from "@/components/client";
 import { Banner, Empty } from "@/components/ui";
 import { requestEnrollment, withdrawRequest } from "@/lib/actions";
-import { fmtRange } from "@/lib/format";
+import { fmtRange, courseWhen } from "@/lib/format";
 import * as T from "@/components/views/course-tabs";
 
 const STUDENT_TABS = [["home", "Home"], ["sessions", "Sessions"], ["assignments", "Assignments"], ["files", "Course content"], ["announcements", "Announcements"], ["grades", "Grades"]] as const;
@@ -24,7 +24,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   if (!teaches && !enrolled) {
     return (
       <div className="wrapc">
-        <Hd back={back} t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}`} eye={c.domain} />
+        <Hd back={back} t={c.name} s={`${courseWhen(c, v.time_zone)} · ${fmtRange(c.starts_on, c.ends_on)}`} eye={c.domain} />
         <Empty ic="lock" t={cv.enrollment?.status === "requested" ? "Waiting for approval" : "You’re not in this course"} s={cv.enrollment?.status === "requested" || c.status === "open" ? undefined : "Not taking new students"}>
           {cv.enrollment?.status === "requested" ? <ActBtn action={withdrawRequest.bind(null, c.id)} label="Withdraw request" cls="s" />
             : c.status === "open" ? <ActBtn action={requestEnrollment.bind(null, c.id)} label="Request to join" /> : null}
@@ -52,7 +52,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
   return (
     <div className="wrapc">
-      <Hd back={back} t={c.name} s={`${c.schedule_text} · ${fmtRange(c.starts_on, c.ends_on)}${c.status === "closed" ? " · closed" : ""}`} eye={c.domain} />
+      <Hd back={back} t={c.name} s={`${courseWhen(c, v.time_zone)} · ${fmtRange(c.starts_on, c.ends_on)}${c.status === "closed" ? " · closed" : ""}`} eye={c.domain} />
       <nav className="tabs" aria-label="Course">
         {tabs.map(([k, l]) => (
           <Link key={k} href={`/courses/${c.id}${k === "home" ? "" : "/" + k}`} aria-current={k === tab ? "page" : undefined}>

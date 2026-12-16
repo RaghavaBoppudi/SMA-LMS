@@ -6,8 +6,9 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { markSeen, type Result } from "@/lib/actions";
+import { markSeen, updateTimeZone, type Result } from "@/lib/actions";
 import { I } from "./ui";
+import { normTz } from "@/lib/format";
 
 /** Inside a Link: marks it at once when clicked, until the new page is ready. */
 export function LinkBusy() {
@@ -90,29 +91,33 @@ function Layer({ children, onClose }: { children: ReactNode; onClose: () => void
   );
 }
 
-/** Header: the OK button on the left and Cancel on the right, or the other way round with `okRight`. */
-export function Sheet({ title, ok, onOk, onClose, children, danger, disabled, busy, okRight }: {
-  title: string; ok: string; onOk: () => void; onClose: () => void; children: ReactNode; danger?: boolean; disabled?: boolean; busy?: boolean; okRight?: boolean;
+/**
+ * A dialog (a bottom sheet on phones). The title sits in the header with a close
+ * button; the actions sit in a footer that stays in view however long the form
+ * is: Cancel on the left, the main action on the right. `cancel={false}` leaves
+ * out Cancel (info sheets with a single Done).
+ */
+export function Sheet({ title, ok, onOk, onClose, children, danger, disabled, busy, cancel = "Cancel" }: {
+  title: string; ok: string; onOk: () => void; onClose: () => void; children: ReactNode; danger?: boolean; disabled?: boolean; busy?: boolean; cancel?: string | false;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setTimeout(() => (box.current?.querySelector("input:not([readonly]):not([type=hidden]),select,textarea") as HTMLElement | null)?.focus(), 60);
+    setTimeout(() => (box.current?.querySelector(".sb input:not([readonly]):not([type=hidden]),.sb select,.sb textarea") as HTMLElement | null)?.focus(), 60);
   }, []);
-  const okBtn = (
-    <button className={`btn ${danger ? "dd" : "p"} sm`} type="button" onClick={onOk} disabled={disabled || busy}>
-      <BusyLabel busy={busy}>{ok}</BusyLabel>
-    </button>
-  );
-  const cancelBtn = <button className={`btn ${danger ? "t" : "dd"} sm`} type="button" onClick={onClose}>Cancel</button>;
   return (
     <Layer onClose={onClose}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={box}>
         <div className="sh">
-          {okRight ? cancelBtn : okBtn}
           <b>{title}</b>
-          {okRight ? okBtn : cancelBtn}
+          <button type="button" className="x" aria-label="Close" onClick={onClose}><I n="xmark" /></button>
         </div>
         <div className="sb">{children}</div>
+        <div className="sf">
+          {cancel !== false && <button className="btn s" type="button" onClick={onClose}>{cancel}</button>}
+          <button className={`btn ${danger ? "dd" : "p"}`} type="button" onClick={onOk} disabled={disabled || busy}>
+            <BusyLabel busy={busy}>{ok}</BusyLabel>
+          </button>
+        </div>
       </div>
     </Layer>
   );
@@ -140,7 +145,7 @@ export function DeleteWarning({ title, items, keeps, ok = "Delete account", onOk
     <Layer onClose={onClose}>
       <div className="sheet alert" role="alertdialog" aria-modal="true" aria-label={title}>
         <div className="sb" style={{ textAlign: "left" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#e5484d", fontWeight: 600, marginBottom: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--red)", fontWeight: 600, marginBottom: 6 }}>
             <I n="exclamationmark_triangle" /> Warning
           </div>
           <h3 style={{ textAlign: "left" }}>{title}</h3>
@@ -175,8 +180,8 @@ const TriggerBtn = ({ t, onClick, busy }: { t: Trigger; onClick: () => void; bus
 );
 
 /** A button that opens a sheet holding a form; Save sends the form to a Server Action. */
-export function SheetForm({ trigger, title, ok, action, children, danger, go, row }: {
-  trigger: Trigger; title: string; ok: string; action: (f: FormData) => Promise<Result>; children: ReactNode; danger?: boolean; go?: boolean; row?: ReactNode;
+export function SheetForm({ trigger, title, ok, action, children, danger, go, row, cancel }: {
+  trigger: Trigger; title: string; ok: string; action: (f: FormData) => Promise<Result>; children: ReactNode; danger?: boolean; go?: boolean; row?: ReactNode; cancel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState("");
@@ -203,7 +208,7 @@ export function SheetForm({ trigger, title, ok, action, children, danger, go, ro
     <>
       {row ? <span onClick={() => setOpen(true)} style={{ display: "contents" }}>{row}</span> : <TriggerBtn t={trigger} onClick={() => setOpen(true)} />}
       {open && (
-        <Sheet title={title} ok={ok} danger={danger} busy={pending} onOk={submit} onClose={() => setOpen(false)}>
+        <Sheet title={title} ok={ok} danger={danger} cancel={cancel} busy={pending} onOk={submit} onClose={() => setOpen(false)}>
           <form ref={form} className="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
             {err && <div className="err">{err}</div>}
             {children}
@@ -239,16 +244,16 @@ export function InfoSheet({ trigger, title, children, row }: { trigger?: Trigger
   return (
     <>
       {row ? <span onClick={() => setOpen(true)} style={{ display: "contents" }}>{row}</span> : <TriggerBtn t={trigger!} onClick={() => setOpen(true)} />}
-      {open && <Sheet title={title} ok="Done" onOk={() => setOpen(false)} onClose={() => setOpen(false)}>{children}</Sheet>}
+      {open && <Sheet title={title} ok="Done" cancel={false} onOk={() => setOpen(false)} onClose={() => setOpen(false)}>{children}</Sheet>}
     </>
   );
 }
 
 // ---------------- small controls ----------------
-export function Switch({ on, label, action }: { on: boolean; label: string; action: (v: boolean) => Promise<Result> }) {
+export function Switch({ on, label, action, disabled }: { on: boolean; label: string; action: (v: boolean) => Promise<Result>; disabled?: boolean }) {
   const [v, setV] = useState(on);
   const { act } = useAct();
-  return <button type="button" className="sw" role="switch" aria-checked={v} aria-label={label} onClick={() => { setV(!v); act(() => action(!v)); }} />;
+  return <button type="button" className="sw" role="switch" aria-checked={v} aria-label={label} disabled={disabled} onClick={() => { setV(!v); act(() => action(!v)); }} />;
 }
 
 export function SelectSave({ value, options, action, label, style }: { value: string; options: [string, string][]; action: (v: string) => Promise<Result>; label: string; style?: React.CSSProperties }) {
@@ -260,9 +265,33 @@ export function SelectSave({ value, options, action, label, style }: { value: st
   );
 }
 
+/**
+ * Keeps times local without asking for location: the browser's own time zone (Intl) is written to a cookie by
+ * the root layout, and the server renders every time in it. This re-renders once when that cookie was just set,
+ * and quietly saves the zone to the profile when it differs, so emails use it too.
+ */
+export function DeviceTimeZone({ saved }: { saved: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    const w = window as unknown as { __tzNew?: number };
+    const tz = normTz(Intl.DateTimeFormat().resolvedOptions().timeZone || "");
+    if (tz && tz !== saved) updateTimeZone(tz).then(() => router.refresh(), () => {});
+    else if (w.__tzNew) router.refresh();
+    w.__tzNew = 0;
+  }, [saved, router]);
+  return null;
+}
+
+/** Re-applies the theme after client-side navigation, so sign-in always follows the device and the app follows the saved choice. */
+export function ThemeSync() {
+  const path = usePathname();
+  useEffect(() => { (window as unknown as { __smTheme?: () => void }).__smTheme?.(); }, [path]);
+  return null;
+}
+
 export function ThemeSeg() {
-  const [pref, setPref] = useState<string>("dark");
-  useEffect(() => { try { setPref(localStorage.getItem("smelearn-theme") || "dark"); } catch {} }, []);
+  const [pref, setPref] = useState<string>("system");
+  useEffect(() => { try { setPref(localStorage.getItem("smelearn-theme") || "system"); } catch {} }, []);
   const set = (v: string) => {
     setPref(v);
     try { localStorage.setItem("smelearn-theme", v); } catch {}

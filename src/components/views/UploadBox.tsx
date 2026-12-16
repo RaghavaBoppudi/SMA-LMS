@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import * as A from "@/lib/actions";
-import { toast, useAct } from "@/components/client";
+import { Confirm, toast, useAct } from "@/components/client";
 import { Ext, I } from "@/components/ui";
 import { fmtSize } from "@/lib/format";
 
@@ -88,6 +88,19 @@ export function UploadBox({ assignmentId, types, maxMb, late, replacing, onCance
           {busy ? <span className="spin" /> : late ? "Submit late" : replacing ? "Replace submission" : "Submit"}
         </button>
       </div>
+    </>
+  );
+}
+
+/** "Delete submission": only shown before the due date and before grading; the database checks both again. */
+export function DeleteSubmission({ assignmentId }: { assignmentId: string }) {
+  const [ask, setAsk] = useState(false);
+  const { act, pending } = useAct();
+  return (
+    <>
+      <button type="button" className="btn d" disabled={pending} onClick={() => setAsk(true)}>{pending ? <span className="spin" /> : "Delete"}</button>
+      {ask && <Confirm title="Delete your submission?" msg="Your files are removed and the assignment shows as not submitted. You can submit again until the due date." ok="Delete"
+        onClose={() => setAsk(false)} onOk={() => { setAsk(false); act(() => A.withdrawSubmission(assignmentId)); }} />}
     </>
   );
 }

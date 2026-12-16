@@ -1,14 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import { Hd } from "@/components/PageHeader";
-import { getViewer, submissionsFor } from "@/lib/queries";
+import { getSettings, getViewer, submissionsFor } from "@/lib/queries";
 import { approveGrades } from "@/lib/actions";
 import { ActBtn } from "@/components/client";
 import { Empty, List, Pill, Row, Seg, GradeBadge } from "@/components/ui";
 import { AssignmentActions } from "@/components/views/course-client";
 import { GradersSheet } from "@/components/views/GradersSheet";
-import { fmtDue, fmtWhen } from "@/lib/format";
+import { fmtDue, fmtWhen, tzLabel } from "@/lib/format";
 
-const IST = "Asia/Kolkata";
 
 export default async function SubmissionsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ f?: string }> }) {
   const { id } = await params;
@@ -33,8 +32,8 @@ export default async function SubmissionsPage({ params, searchParams }: { params
 
   return (
     <div className="wrapc">
-      <Hd back={{ href: `/courses/${c.id}/assignments`, label: c.name }} t={a.title} s={`Due ${fmtDue(a.due_at, IST)} IST · ${a.points} points`} eye={c.name} />
-      {c.status !== "closed" && <div style={{ margin: "-8px 0 16px" }}><AssignmentActions courseId={c.id} graders={d.courseGraders} a={d.edit} /></div>}
+      <Hd back={{ href: `/courses/${c.id}/assignments`, label: c.name }} t={a.title} s={`Due ${fmtDue(a.due_at, v.time_zone)} ${tzLabel(v.time_zone)} · ${a.points} points`} eye={c.name} />
+      {c.status !== "closed" && <div style={{ margin: "-8px 0 16px" }}><AssignmentActions courseId={c.id} graders={d.courseGraders} a={d.edit} defaultMb={(await getSettings()).max_upload_mb} /></div>}
       <List>
         <Row t="Graders" s={d.graders.map((g) => g.name).join(", ") || "Only you"} ic="person_crop_circle_badge_checkmark" chev={false}
           rt={c.status !== "closed" ? <GradersSheet assignmentId={a.id} all={d.courseGraders} current={d.graders.map((g) => g.id)} /> : null} />
@@ -49,7 +48,7 @@ export default async function SubmissionsPage({ params, searchParams }: { params
         <List>
           {shown.map((r) => (
             <Row key={r.studentId} t={r.name} av={r.name}
-              s={r.sub ? `Submitted ${fmtWhen(r.sub.submitted_at!, IST)}${r.sub.is_late ? " · late" : ""}${r.gradedBy ? " · " + r.gradedBy : ""}${r.heldBy ? ` · ${r.heldBy} is grading` : ""}` : past ? "Didn’t submit" : "Not submitted yet"}
+              s={r.sub ? `Submitted ${fmtWhen(r.sub.submitted_at!, v.time_zone)}${r.sub.is_late ? " · late" : ""}${r.gradedBy ? " · " + r.gradedBy : ""}${r.heldBy ? ` · ${r.heldBy} is grading` : ""}` : past ? "Didn’t submit" : "Not submitted yet"}
               rt={r.grade?.status === "draft" ? <><GradeBadge score={r.grade.score} points={a.points} draft /><Pill c="o">Draft</Pill></> : r.grade ? <><GradeBadge score={r.grade.score} points={a.points} /><Pill c="g">Released</Pill></> : r.sub ? <Pill>Ungraded</Pill> : null}
               href={r.sub ? `/grade/${c.id}/${r.studentId}/${a.id}` : undefined} chev={!!r.sub} />
           ))}

@@ -31,12 +31,13 @@ export interface Rpcs {
   add_course_grader: { args: { course_id: string; email: string }; result: { name: string; invited: boolean } };
   remove_course_grader: { args: { course_id: string; grader_id: string }; result: void };
   upsert_assignment: {
-    args: { id?: string; course_id: string; title: string; instructions: string; due_at: string; allowed_types: string[]; late_policy: "accept" | "block"; graders: string[]; rubric: { label: string; max_points: number }[]; publish: boolean };
+    args: { id?: string; course_id: string; title: string; instructions: string; due_at: string; allowed_types: string[]; late_policy: "accept" | "block"; graders: string[]; rubric: { label: string; max_points: number }[]; publish: boolean; max_upload_mb?: number | null };
     result: string;
   };
   delete_assignment: { args: { id: string }; result: string[] };
   set_assignment_graders: { args: { assignment_id: string; graders: string[] }; result: void };
   begin_submission: { args: { assignment_id: string; files: UploadIntent[] }; result: { submission_id: string; version: number; files: { id: string; storage_path: string; name: string }[] } };
+  withdraw_submission: { args: { assignment_id: string }; result: string[] };
   finish_submission: { args: { submission_id: string; version: number; checks: { file_id: string; ok: boolean; note: string | null; zip_listing: { name: string; size: number }[] | null }[] }; result: { ok: boolean } };
   claim_submission: { args: { submission_id: string }; result: { ok: boolean; held_by: string | null } };
   release_hold: { args: { submission_id: string }; result: void };

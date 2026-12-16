@@ -1,10 +1,10 @@
 // Shared pieces used by several screens.
 import { createCourse, messageStudent } from "@/lib/actions";
-import { domains } from "@/lib/queries";
+import { domains, getViewer } from "@/lib/queries";
 import { InfoSheet, JoinGate, SessionWhen, SheetForm, ZoomLink } from "@/components/client";
 import { getSettings } from "@/lib/queries";
 import { BtnLink, Fl, I } from "@/components/ui";
-import { firstName, fmtDay, fmtDue, fmtTime, fmtWhen, startsLabel, tzLabel, WEEKDAYS } from "@/lib/format";
+import { COURSE_TZ, shiftSlot, firstName, fmtDay, fmtDue, fmtTime, fmtWhen, startsLabel, tzLabel, WEEKDAYS } from "@/lib/format";
 import type { Assignment, Session } from "@/lib/data/types";
 
 /** Join / Start session: a sheet explaining Zoom sign-in, with the meeting link. */
@@ -32,7 +32,7 @@ export async function SessionCard({ session: s, course, tz, student, email, show
 }) {
   const openMin = (await getSettings()).join_open_min;
   const at = Date.now();
-  const when = student ? `${fmtTime(s.starts_at, tz)} ${tzLabel(tz)}` : `${fmtTime(s.starts_at, "Asia/Kolkata")} IST`;
+  const when = `${fmtTime(s.starts_at, tz)} ${tzLabel(tz)}`;
   const label = startsLabel(s.starts_at, tz, s.duration_min);
   const day = label === "Today" || label === "Tomorrow" ? label : fmtDay(s.starts_at, tz);
   if (s.status === "cancelled") {
@@ -53,7 +53,7 @@ export async function SessionCard({ session: s, course, tz, student, email, show
       <div>
         <SessionWhen at={at} start={s.starts_at} minutes={s.duration_min} fallback={label === "Today" ? "Today" : label === "Tomorrow" ? "Tomorrow" : "Next session"} />
         <h3>{s.topic}</h3>
-        <p>{showCourse ? `${course.name} · ` : ""}{label === "Today" || label === "Tomorrow" || label?.startsWith("Starting") || label === "Live now" ? when : student ? fmtWhen(s.starts_at, tz) : `${fmtDay(s.starts_at, "Asia/Kolkata")} · ${when}`}</p>
+        <p>{showCourse ? `${course.name} · ` : ""}{label === "Today" || label === "Tomorrow" || label?.startsWith("Starting") || label === "Live now" ? when : fmtWhen(s.starts_at, tz)}</p>
       </div>
       <div className="actions">
         {course.has_zoom
@@ -89,8 +89,8 @@ export function DueCard({ a, course, tz }: { a: Assignment; course: string; tz: 
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Weekly class schedule: weekday chips, start time (IST) and length. */
-export function ScheduleFields({ days, time, duration }: { days: number[]; time: string; duration: number }) {
+/** Weekly class schedule: weekday chips, start time and length, in the viewer's zone (`zone` is its label). */
+export function ScheduleFields({ days, time, duration, zone }: { days: number[]; time: string; duration: number; zone: string }) {
   return (
     <>
       <Fl label="Class days" name="days">
@@ -101,7 +101,7 @@ export function ScheduleFields({ days, time, duration }: { days: number[]; time:
         </div>
       </Fl>
       <div className="two">
-        <Fl label="Start time (IST)" name="time"><input className="inp" type="time" name="time" defaultValue={time.slice(0, 5)} step={900} /></Fl>
+        <Fl label={`Start time (${zone})`} name="time"><input className="inp" type="time" name="time" defaultValue={time.slice(0, 5)} step={900} /></Fl>
         <Fl label="Length" name="duration">
           <select className="inp" name="duration" defaultValue={String(duration)}>
             {[45, 60, 75, 90, 120, 150, 180].map((m) => <option key={m} value={m}>{m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`}</option>)}
@@ -113,7 +113,9 @@ export function ScheduleFields({ days, time, duration }: { days: number[]; time:
   );
 }
 export async function NewCourseButton({ cls = "p" }: { cls?: string }) {
-  const ds = await domains();
+  const [ds, v] = await Promise.all([domains(), getViewer()]);
+  const tz = v?.time_zone ?? COURSE_TZ;
+  const slot = shiftSlot([1, 2, 3, 4, 5], "21:30", COURSE_TZ, tz); // suggest the usual 9:30 PM IST slot, in the viewer's zone
   const now = new Date();
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7) + 21));
   const end = new Date(start.getTime() + 53 * 86_400_000); // Friday of week 8
@@ -127,7 +129,7 @@ export async function NewCourseButton({ cls = "p" }: { cls?: string }) {
         <Fl label="Starts"><input className="inp" type="date" name="starts_on" defaultValue={ymd(start)} /></Fl>
         <Fl label="Ends" name="ends_on"><input className="inp" type="date" name="ends_on" defaultValue={ymd(end)} /></Fl>
       </div>
-      <ScheduleFields days={[1, 2, 3, 4, 5]} time="21:30" duration={90} />
+      <ScheduleFields days={slot.days} time={slot.time} duration={90} zone={tzLabel(tz)} />
       <Fl label="Seats" name="seats"><input className="inp" name="seats" inputMode="numeric" defaultValue="40" /></Fl>
       <Fl label={<>Description <span style={{ fontWeight: 400 }}>(shown to students)</span></>}><textarea className="inp" name="description" placeholder="One or two sentences on what they’ll learn." /></Fl>
       <Fl label="Open for enrollment">

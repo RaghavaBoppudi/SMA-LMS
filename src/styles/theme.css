@@ -1,16 +1,23 @@
 /* =====================================================================
    SMELearn theme: the ONLY file with colour values.
-   Palette: cool slate (Neural Black, Deep Signal, Cognitive Slate,
-   Neural Mist, Synapse White). To rebrand, change --accent (and
-   --accent-dark for dark mode). Buttons, links, tints, hovers, focus
-   rings and tints derive from them. Surfaces are flat: no gradients.
-   Dark is the default (set in layout.tsx). Dark applies with <html data-theme="dark">.
+
+   A quiet monochrome base with one brand accent:
+   - Neutrals do the work. Page, surfaces and text are greys from one cool
+     ramp, so hierarchy comes from contrast and type, not colour.
+   - The main action is ink on paper: a near-black pill in light mode, a
+     near-white pill in dark mode. It is always the strongest thing on screen.
+   - The accent (Cognitive Slate) marks state and wayfinding only: the current
+     page, links, progress, "due soon". Red is kept for problems and deletes.
+   Depth: anything you can click is raised (--lift). Containers are flat and
+   separated from the page by their fill alone.
+   Light is the default (layout.tsx). Dark applies with <html data-theme="dark">.
+   To rebrand, change --accent and --accent-dark.
    ===================================================================== */
 
 :root {
   /* ---- Brand: change these ---------------------------------------- */
   --accent: #3d616d;          /* Cognitive Slate */
-  --accent-dark: #7fa3ab;     /* the accent as it appears in dark mode */
+  --accent-dark: #8fb3ba;     /* the accent as it appears in dark mode */
   --mist: #8da9ad;            /* Neural Mist */
   --haze: #dbeae5;            /* Synapse White */
   --deep: #162329;            /* Deep Signal */
@@ -18,62 +25,73 @@
 
   /* ---- Light palette ------------------------------------------------ */
   color-scheme: light;
-  --on-accent: #ffffff;       /* text on accent fills (7:1 on slate) */
-  --bg: #e4e9e8;              /* neumorphic: page and cards share one soft grey */
-  --card: #e4e9e8;
-  --card-hover: #e9eeed;
-  --card-press: #dbe1e0;
-  --ink: #0f1a1e;
-  --ink-body: #26323a;
-  --ink2: #4b5a5f;            /* 5.6:1 on the surface */
-  --ink3: #6c7c80;            /* icons and chevrons only (3.6:1) */
-  --line: #cfd7d6;
-  --line2: #d8dfde;
-  --line-strong: rgba(15, 26, 30, .18);
-  --fill: rgba(61, 97, 109, .1);
-  --fill2: rgba(61, 97, 109, .06);
-  --fill-strong: rgba(61, 97, 109, .16);
+  --bg: #eef0f1;              /* the page: soft cool grey */
+  --card: #ffffff;            /* surfaces sit on it as paper */
+  --card-hover: #f8f9f9;
+  --card-press: #f1f3f4;
+  --ink: #0f1112;             /* headings, values, the main action */
+  --ink-body: #2b3034;
+  --ink2: #5b6368;            /* secondary text: 6.1:1 on white, 5.4:1 on the page */
+  --ink3: #8b9297;            /* icons, chevrons, the muted half of a greeting */
+  --line: #e2e5e7;
+  --line2: #edeff0;
+  --line-strong: rgba(15, 17, 18, .16);
+  --fill: rgba(15, 17, 18, .06);
+  --fill2: rgba(15, 17, 18, .04);
+  --fill-strong: rgba(15, 17, 18, .1);
+
+  --cta: #0f1112;             /* the main action: ink on paper */
+  --cta-hover: #2a2e31;
+  --on-cta: #ffffff;
+  --on-accent: #ffffff;
 
   /* "Done" uses the accent; warnings and problems use red, always with an icon or words. */
   --green: var(--accent);
-  --red: #b42a35;             /* 5.5:1 on the surface, 6:1 under white text */
+  --red: #b42a35;             /* 5.9:1 on white */
   --on-red: #ffffff;
   --blue: var(--accent);
-  --switch-on: var(--accent);
-  --error: #b4232f;           /* the one colour outside the palette: errors only */
-  --knob: #f4f7f6;
+  --switch-on: var(--ink);
+  --error: #b4232f;
+  --knob: #ffffff;
   --raised: var(--card);      /* selected segment */
+  --inp-bg: #f3f5f6;
 
-  /* Neumorphism: a light from the top left. Shadows are static; never animate them. */
-  --neu-hi: rgba(255, 255, 255, .9);
-  --neu-lo: rgba(46, 66, 73, .24);
-  --neu-lo-soft: rgba(46, 66, 73, .11);   /* containers: a much quieter lift than controls */
-  --neu-edge: rgba(15, 26, 30, .14);      /* the hairline that keeps buttons and fields crisp */
-  --inp-bg: #dfe5e4;
+  /* Depth: one light from above. Shadows are static; never animate them. */
+  --lift-a: rgba(15, 17, 18, .06);
+  --lift-b: rgba(15, 17, 18, .1);
+  --edge: rgba(15, 17, 18, .08);   /* hairline that keeps raised controls crisp */
 
-  /* Inverse surfaces: toasts, the demo bar */
-  --inverse-bg: #162329;
-  --inverse-ink: #eef4f2;
-  --inverse-ink2: rgba(238, 244, 242, .62);
+  /* Inverse surfaces: toasts, the demo bar, the sign-in brand panel */
+  --inverse-bg: #0f1112;
+  --inverse-ink: #f2f4f4;
+  --inverse-ink2: rgba(242, 244, 244, .6);
+  --inverse-line: rgba(242, 244, 244, .12);
   --inverse-fill: rgba(255, 255, 255, .12);
-  --inverse-glass: rgba(22, 35, 41, .9);
+  --inverse-glass: rgba(15, 17, 18, .92);
   --inverse-edge: transparent;
   --inverse-acc: #a9c6c9;
 
-  --scrim: rgba(5, 8, 8, .3);
-  --shadow: 15, 26, 30;       /* rgb triplet used by the shadow tokens */
+  /* The sign-in brand panel: a tone off the page, in the same theme as the form beside it */
+  --brand-bg: #e3e6e8;
+  --brand-ink: #0f1112;
+  --brand-ink2: rgba(15, 17, 18, .62);
+  --brand-ink3: rgba(15, 17, 18, .45);
+
+  --scrim: rgba(15, 17, 18, .32);
+  --shadow: 15, 17, 18;       /* rgb triplet used by the overlay shadow tokens */
   --shadow-k: 1;
-  --grain-opacity: .18;
-  /* The class and assignment cards on Home: a light card with a slate wash */
+  --grain-opacity: .12;
+
+  /* The class and assignment cards on Home */
   --hero-bg: var(--card);
   --hero-ink: var(--ink);
   --hero-ink2: var(--ink2);
   --hero-when: var(--acc-ink);
   --hero-edge: transparent;
-  --hero-late-bg: color-mix(in srgb, var(--red) 6%, var(--card));
+  --hero-late-bg: color-mix(in srgb, var(--red) 5%, var(--card));
   --hero-late-when: var(--red);
-  --hero-btn: var(--accent);  /* "Join session" on the card */
-  --hero-btn-ink: var(--on-accent);
+  --hero-btn: var(--cta);
+  --hero-btn-ink: var(--on-cta);
 
   /* Course dots and avatars: shades between Deep Signal and Cognitive Slate */
   --tag-1: var(--deep);
@@ -86,6 +104,11 @@
   --tag-8: color-mix(in oklab, var(--accent), var(--deep) 15%);
   --on-tag: var(--haze);
 
+  /* Grade bands (badges): kept muted so they read as data, not alarms */
+  --band-hi: #2f7d5b;
+  --band-mid: #a86a00;
+  --band-lo: #b42a35;
+
   --acc-ink-mix: black 6%;
   --acc-hover-mix: black 22%;
 }
@@ -93,58 +116,58 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --accent: var(--accent-dark);
+  --bg: #0b0c0d;              /* near black */
+  --card: #151718;            /* surfaces lift by fill, like tiles on a dark wall */
+  --card-hover: #1a1d1e;
+  --card-press: #121415;
+  --ink: #f2f4f4;
+  --ink-body: #d3d8d9;
+  --ink2: #a2a9ac;            /* 7.6:1 on the surface */
+  --ink3: #737b7f;
+  --line: #25282a;
+  --line2: #1e2122;
+  --line-strong: rgba(242, 244, 244, .2);
+  --fill: rgba(242, 244, 244, .08);
+  --fill2: rgba(242, 244, 244, .05);
+  --fill-strong: rgba(242, 244, 244, .14);
+
+  --cta: #f2f4f4;
+  --cta-hover: #ffffff;
+  --on-cta: #0f1112;
   --on-accent: #08100f;
-  --bg: #1f2224;               /* neumorphic: near-black, page and cards share it */
-  --card: #1f2224;
-  --card-hover: #24282a;
-  --card-press: #1a1d1f;
-  --ink: #eef2f1;
-  --ink-body: #cfd6d4;
-  --ink2: #a6b3b1;             /* 7.4:1 on the surface */
-  --ink3: #7d8a89;             /* icons and chevrons only (4:1) */
-  --line: #30353a;
-  --line2: #2a2e32;
-  --line-strong: rgba(219, 234, 229, .22);
-  --fill: rgba(141, 169, 173, .12);
-  --fill2: rgba(141, 169, 173, .07);
-  --fill-strong: rgba(141, 169, 173, .2);
 
   --green: var(--accent);
   --red: #ff8a8a;
   --on-red: #1f1012;
   --blue: var(--accent);
-  --switch-on: var(--accent);
+  --switch-on: var(--ink);
   --error: #ff7b7b;
-  --knob: #3a4044;
-  --raised: var(--card);
+  --knob: #c9cfd1;
+  --raised: #24272a;
+  --inp-bg: #1c1f21;
 
-  --neu-hi: rgba(255, 255, 255, .07);
-  --neu-lo: rgba(0, 0, 0, .55);
-  --neu-lo-soft: rgba(0, 0, 0, .3);
-  --neu-edge: rgba(255, 255, 255, .1);
-  --inp-bg: #1b1e20;
+  --lift-a: rgba(0, 0, 0, .5);
+  --lift-b: rgba(0, 0, 0, .55);
+  --edge: rgba(255, 255, 255, .08);
 
-  --inverse-bg: #1c2b30;
-  --inverse-ink: #e4eeeb;
-  --inverse-ink2: rgba(228, 238, 235, .6);
-  --inverse-fill: rgba(255, 255, 255, .1);
-  --inverse-glass: rgba(30, 46, 52, .94);
-  --inverse-edge: #2b3f45;
-  --inverse-acc: #a9c6c9;
+  --inverse-bg: #f2f4f4;
+  --inverse-ink: #0f1112;
+  --inverse-ink2: rgba(15, 17, 18, .6);
+  --inverse-line: rgba(15, 17, 18, .12);
+  --inverse-fill: rgba(15, 17, 18, .08);
+  --inverse-glass: rgba(242, 244, 244, .94);
+  --inverse-edge: transparent;
+  --inverse-acc: #3d616d;
 
-  --scrim: rgba(0, 0, 0, .6);
+  --brand-bg: #1b1e1f;
+  --brand-ink: #f2f4f4;
+  --brand-ink2: rgba(242, 244, 244, .62);
+  --brand-ink3: rgba(242, 244, 244, .45);
+  --scrim: rgba(0, 0, 0, .64);
   --shadow: 0, 0, 0;
   --shadow-k: 2.4;
-  --grain-opacity: .22;
-  --hero-bg: var(--card);
-  --hero-ink: var(--ink);
-  --hero-ink2: var(--ink2);
-  --hero-when: var(--acc-ink);
-  --hero-edge: transparent;
+  --grain-opacity: .18;
   --hero-late-bg: color-mix(in srgb, var(--red) 8%, var(--card));
-  --hero-late-when: var(--red);
-  --hero-btn: var(--accent);
-  --hero-btn-ink: var(--on-accent);
 
   --tag-1: var(--haze);
   --tag-2: color-mix(in oklab, var(--haze), var(--mist) 35%);
@@ -156,6 +179,10 @@
   --tag-8: color-mix(in oklab, var(--mist), var(--accent) 10%);
   --on-tag: var(--void);
 
+  --band-hi: #6fd3a3;
+  --band-mid: #f0b54a;
+  --band-lo: #ff8a8a;
+
   --acc-ink-mix: white 12%;
   --acc-hover-mix: white 18%;
 }
@@ -165,28 +192,31 @@
   --acc: var(--accent);
   --acc-ink: color-mix(in oklab, var(--accent), var(--acc-ink-mix));   /* accent as text */
   --acc-hover: color-mix(in oklab, var(--accent), var(--acc-hover-mix));
-  --acc-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --acc-soft2: color-mix(in srgb, var(--accent) 24%, transparent);
+  --acc-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --acc-soft2: color-mix(in srgb, var(--accent) 28%, transparent);
   --acc-tint: color-mix(in srgb, var(--accent) 5%, var(--card));
   --green-soft: color-mix(in srgb, var(--green) 12%, transparent);
   --red-soft: color-mix(in srgb, var(--red) 10%, transparent);
   --error-soft: color-mix(in srgb, var(--error) 12%, transparent);
-  --chrome: color-mix(in srgb, var(--bg) 82%, transparent);
+  --chrome: color-mix(in srgb, var(--bg) 84%, transparent);
 
+  /* Depth. Rule: anything you can click is raised (--lift, --lift-sm). Containers
+     are flat (--flat). Icons and badges are flat. Pressing removes the lift. */
+  --lift: 0 0 0 1px var(--edge), 0 1px 2px var(--lift-a), 0 6px 16px -8px var(--lift-b);
+  --lift-sm: 0 0 0 1px var(--edge), 0 1px 2px var(--lift-a);
+  --lift-hover: 0 0 0 1px var(--edge), 0 2px 4px var(--lift-a), 0 12px 28px -12px var(--lift-b);
+  --flat: none;
 
-  /* Neumorphic depth: raised (out) and pressed (in), in three sizes */
-  /* Rule: anything you can click is raised (--neu-out-sm / -xs). Containers only get
-     --neu-surface, a faint lift, so they never read as buttons. Icons and badges are flat. */
-  --neu-surface: 3px 3px 8px var(--neu-lo-soft), -3px -3px 8px var(--neu-hi);
-  --neu-out-sm: 4px 4px 10px var(--neu-lo), -4px -4px 10px var(--neu-hi);
-  --neu-out-xs: 2px 2px 5px var(--neu-lo), -2px -2px 5px var(--neu-hi);
-  --neu-in: inset 4px 4px 9px var(--neu-lo), inset -4px -4px 9px var(--neu-hi);
-  --neu-in-sm: inset 2px 2px 5px var(--neu-lo), inset -2px -2px 5px var(--neu-hi);
+  /* Older names, kept so every component follows the new depth rules */
+  --neu-surface: var(--flat);
+  --neu-out-sm: var(--lift);
+  --neu-out-xs: var(--lift-sm);
+  --neu-in: none;
+  --neu-in-sm: none;
+  --neu-edge: var(--edge);
 
   --sh1: none;
   --sh2: 0 2px 6px rgba(var(--shadow), calc(.04 * var(--shadow-k))), 0 12px 32px -8px rgba(var(--shadow), calc(.12 * var(--shadow-k)));
   --sh3: 0 24px 64px -12px rgba(var(--shadow), calc(.28 * var(--shadow-k))), 0 4px 12px rgba(var(--shadow), calc(.06 * var(--shadow-k)));
-  --sh-btn: 0 1px 0 rgba(255, 255, 255, .18) inset, 0 1px 2px rgba(var(--shadow), calc(.18 * var(--shadow-k))), 0 6px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent);
-  --sh-knob: 0 3px 8px rgba(0, 0, 0, .15), 0 1px 1px rgba(0, 0, 0, .06);
-  --sh-seg: 0 1px 3px rgba(var(--shadow), calc(.1 * var(--shadow-k))), 0 1px 1px rgba(var(--shadow), calc(.04 * var(--shadow-k)));
+  --sh-knob: 0 2px 6px rgba(0, 0, 0, .18), 0 1px 1px rgba(0, 0, 0, .08);
 }

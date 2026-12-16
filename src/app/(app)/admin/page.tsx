@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { Hd } from "@/components/PageHeader";
 import { adminOverview, getViewer } from "@/lib/queries";
-import { Empty, List, Row, SecH } from "@/components/ui";
+import Link from "next/link";
+import { Empty, I, List, Row, SecH } from "@/components/ui";
 import { ResendBtn } from "@/components/views/admin-client";
 import { fmtLongDate, fmtToday, relTime } from "@/lib/format";
 
@@ -14,9 +15,9 @@ export default async function AdminOverview() {
     <div className="wrapc">
       <Hd t="Overview" eye={fmtToday(v.time_zone)} />
       <div className="grid3">
-        <div className="card fig"><div className="l">Running courses</div><div className="k">{o.running}</div></div>
-        <div className="card fig"><div className="l">Active students</div><div className="k">{o.students}</div></div>
-        <div className="card fig"><div className="l">Pending invites</div><div className="k">{o.invites.length}</div></div>
+        <Link href="/courses?cs=running" className="card fig"><div className="l">Running courses<I n="arrow_up_right" /></div><div className="k">{o.running}</div></Link>
+        <Link href="/admin/users?us=student" className="card fig"><div className="l">Active students<I n="arrow_up_right" /></div><div className="k">{o.students}</div></Link>
+        <Link href="/admin/users" className="card fig"><div className="l">Pending invites<I n="arrow_up_right" /></div><div className="k">{o.invites.length}</div></Link>
       </div>
       <SecH t="Needs you" />
       {needs ? (
