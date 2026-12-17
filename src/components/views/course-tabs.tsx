@@ -6,7 +6,7 @@ import * as A from "@/lib/actions";
 import { ActBtn, SheetForm } from "@/components/client";
 import { Banner, BtnLink, Empty, Fl, I, List, Pill, Row, SecH, Seg, Av, GradeBadge, Tile, Tiles } from "@/components/ui";
 import { ScheduleFields, SessionCard } from "./common";
-import { AnnounceForm, AssignmentActions, AssignmentSheet, CourseFileDrop, RequestsPicker } from "./course-client";
+import { AnnounceForm, AssignmentActions, AssignmentSheet, CourseFileDrop, NoteDrop, RequestsPicker } from "./course-client";
 import { COURSE_TZ, courseWhen, shiftSlot, fmtDay, fmtDue, fmtLongDate, fmtSize, fmtTime, fmtWhen, parseSchedule, plural, relTime, startsLabel, tzLabel, utcToZoned } from "@/lib/format";
 
 type Ctx = { v: Viewer; cv: { course: CourseCard; teaches: boolean; adminView: boolean; enrolled: boolean }; sp: Record<string, string> };
@@ -355,17 +355,31 @@ function SessionForm({ courseId, session, row, tz }: { courseId: string; session
   );
 }
 
-export async function Files({ cv }: Ctx) {
+/** Course content, as folders. ?dir= is the folder being viewed. Students also keep their own notes here. */
+export async function Files({ cv, sp }: Ctx) {
   const c = cv.course;
-  const files = await Q.courseFiles(c.id);
   const ins = cv.teaches;
+  const [all, notes] = await Promise.all([Q.courseFiles(c.id), ins ? [] : Q.myNotes(c.id)]);
+  const dir = (sp.dir ?? "").replace(/^\/+|\/+$/g, "");
+  const base = `/courses/${c.id}/files`;
+  const link = (d: string) => (d ? `${base}?dir=${encodeURIComponent(d)}` : base);
+  const under = (f: { folder: string }) => (dir ? f.folder === dir || f.folder.startsWith(dir + "/") : true);
+  const here = all.filter((f) => f.folder === dir);
+  // the folders directly inside this one, with how many files each holds
+  const subs = new Map<string, number>();
+  for (const f of all.filter(under)) {
+    const rest = dir ? f.folder.slice(dir.length + 1) : f.folder;
+    if (f.folder !== dir && rest) { const name = rest.split("/")[0]; subs.set(name, (subs.get(name) ?? 0) + 1); }
+  }
+  if (dir && !here.length && !subs.size) return <><Crumbs dir={dir} link={link} /><Empty ic="folder" t="This folder is empty or was removed" /></>;
+  const open = c.status !== "closed";
   return (
     <>
-      {ins && c.status !== "closed" && (
+      {ins && open && (
         <>
-          <CourseFileDrop courseId={c.id} />
+          <CourseFileDrop courseId={c.id} into={dir} />
           <div className="actions" style={{ justifyContent: "space-between", margin: "12px 0 16px" }}>
-            <span />
+            <span>{dir && <ActBtn action={A.removeCourseFolder.bind(null, c.id, dir)} label="Remove this folder" cls="d sm" confirm={{ title: `Remove ${dir.split("/").pop()}?`, msg: "Everything in it goes too, including folders inside it. Students won’t see them any more.", ok: "Remove" }} />}</span>
             <SheetForm trigger={{ label: "Add recording link", cls: "s sm", icon: "link" }} title="Recording link" ok="Add" action={A.addRecordingLink.bind(null, c.id)}>
               <Fl label="Title" name="title"><input className="inp" name="title" placeholder="Recording – Ensembles" /></Fl>
               <Fl label="Link" name="url" hint="Google Drive or unlisted YouTube"><input className="inp" name="url" type="url" placeholder="https://drive.google.com/…" /></Fl>
@@ -373,9 +387,18 @@ export async function Files({ cv }: Ctx) {
           </div>
         </>
       )}
-      {files.length ? (
+      {!ins && (
+        <div className="actions" style={{ justifyContent: "flex-end", margin: "-8px 0 16px" }}>
+          <a className="btn s sm" href={`/api/course-zip?course=${c.id}`} download><I n="arrow_down_circle" />Download everything (.zip)</a>
+        </div>
+      )}
+      {dir && <Crumbs dir={dir} link={link} />}
+      {here.length || subs.size ? (
         <List>
-          {files.map((f) => {
+          {[...subs].sort(([a], [b]) => a.localeCompare(b)).map(([name, n]) => (
+            <Row key={"d:" + name} t={name} s={plural(n, "file")} ic="folder" href={link(dir ? `${dir}/${name}` : name)} />
+          ))}
+          {here.map((f) => {
             const href = f.kind === "recording" ? f.url! : `/files/course/${f.id}`;
             const meta = f.kind === "recording" ? `Recording link · ${relTime(f.created_at)}` : `${fmtSize(f.size_bytes)} · ${relTime(f.created_at)}`;
             return ins ? (
@@ -391,7 +414,39 @@ export async function Files({ cv }: Ctx) {
           })}
         </List>
       ) : <Empty ic="folder" t="Nothing here yet" />}
+      {!ins && !dir && (
+        <section>
+          <SecH t="Your notes" />
+          {open && <NoteDrop courseId={c.id} />}
+          {notes.length > 0 && (
+            <div style={{ marginTop: open ? 12 : 0 }}>
+              <List>
+                {notes.map((n) => (
+                  <Row key={n.id} t={<a href={`/files/note/${n.id}`} style={{ color: "inherit" }}>{n.title}</a>} s={`${fmtSize(n.size_bytes)} · ${relTime(n.created_at)}`} ic="doc_text" chev={false}
+                    rt={<ActBtn action={A.removeNote.bind(null, n.id)} label="Delete" cls="d sm" confirm={{ title: `Delete ${n.title}?`, msg: "It’s removed from your notes and your course download.", ok: "Delete" }} />} />
+                ))}
+              </List>
+            </div>
+          )}
+          {!open && !notes.length && <Empty ic="doc_text" t="No notes" />}
+        </section>
+      )}
     </>
+  );
+}
+
+function Crumbs({ dir, link }: { dir: string; link: (d: string) => string }) {
+  const parts = dir.split("/");
+  return (
+    <nav className="crumbs" aria-label="Folder">
+      <Link href={link("")}>Course content</Link>
+      {parts.map((p, i) => (
+        <span key={i} style={{ display: "contents" }}>
+          <I n="chevron_right" />
+          {i === parts.length - 1 ? <b>{p}</b> : <Link href={link(parts.slice(0, i + 1).join("/"))}>{p}</Link>}
+        </span>
+      ))}
+    </nav>
   );
 }
 

@@ -31,17 +31,19 @@
 
   /* ---- Light palette ------------------------------------------------ */
   color-scheme: light;
-  --bg: #e5e8ea;              /* step 0, the page: soft cool grey */
-  --card: #f2f4f5;            /* step 1: cards sit a tone lighter */
-  --card-hover: #f7f8f9;      /* hover lifts toward the next step, press sinks */
-  --card-press: #eaedef;
-  --well: #f9fafa;            /* step 2: an inset inside a card */
+  /* Even steps of about 2 L* each, with the same cool tint fading toward white,
+     the way dark keeps one tint and lets each layer glow a little more. */
+  --bg: #edeff1;              /* step 0, the page (L* 94.4) */
+  --card: #f3f5f6;            /* step 1, cards (L* 96.4) */
+  --card-hover: #f6f7f8;      /* hover lifts toward the next step, press sinks */
+  --card-press: #eceff1;
+  --well: #f8f9fa;            /* step 2, an inset inside a card (L* 97.9) */
   --ink: #0f1112;             /* headings, values, the main action */
   --ink-body: #2b3034;
-  --ink2: #5b6368;            /* secondary text: 5.6:1 on a card, 4.9:1 on the page */
+  --ink2: #5b6368;            /* secondary text: 5.6:1 on a card, 5.3:1 on the page */
   --ink3: #8b9297;            /* icons, chevrons, the muted half of a greeting */
-  --line: #d8dcdf;
-  --line2: #e3e6e8;
+  --line: #dde1e4;
+  --line2: #e6e9eb;
   --line-strong: rgba(15, 17, 18, .16);
   --fill: rgba(15, 17, 18, .06);
   --fill2: rgba(15, 17, 18, .04);
@@ -54,19 +56,19 @@
 
   /* "Done" uses the accent; warnings and problems use red, always with an icon or words. */
   --green: var(--accent);
-  --red: #b42a35;             /* 5.7:1 on a card */
+  --red: #b42a35;             /* 5.6:1 on a card */
   --on-red: #ffffff;
   --blue: var(--accent);
   --switch-on: var(--ink);
   --error: #b4232f;
   --knob: #ffffff;
-  --raised: #ffffff;          /* step 3: the selected segment */
+  --raised: #ffffff;          /* step 3, the selected segment (L* 100) */
   --inp-bg: var(--well);
 
   /* Depth: one light from above. Shadows are static; never animate them. */
-  --lift-a: rgba(15, 17, 18, .06);
-  --lift-b: rgba(15, 17, 18, .1);
-  --edge: rgba(15, 17, 18, .08);   /* hairline that keeps raised controls crisp */
+  --lift-a: rgba(15, 17, 18, .05);
+  --lift-b: rgba(15, 17, 18, .08);
+  --edge: rgba(15, 17, 18, .07);   /* hairline that keeps raised controls crisp */
 
   /* Inverse surfaces: toasts, the demo bar, the sign-in brand panel */
   --inverse-bg: #0f1112;

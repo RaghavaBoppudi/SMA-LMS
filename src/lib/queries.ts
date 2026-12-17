@@ -197,6 +197,13 @@ export async function catalog(v: Viewer) {
   return { enrolled, requested, available };
 }
 
+/** Student: courses they're in or were in (for downloads), newest first. */
+export async function myCourses(v: Viewer) {
+  const db = await getDb();
+  const en = (await db.select("enrollments", { student_id: v.id })).filter((e) => e.status === "approved" || e.status === "removed");
+  return en.length ? (await db.select("courses", { id: en.map((e) => e.course_id) })).sort((a, b) => b.starts_on.localeCompare(a.starts_on)) : [];
+}
+
 export async function studentGrades(v: Viewer) {
   const db = await getDb();
   const en = await db.select("enrollments", { student_id: v.id, status: "approved" });
@@ -430,6 +437,12 @@ export async function courseFiles(id: string) {
   return (await db.select("course_files", { course_id: id })).sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
+/** A student's own notes in a course (RLS: only theirs). */
+export async function myNotes(courseId: string) {
+  const db = await getDb();
+  return (await db.select("student_notes", { course_id: courseId }).catch(() => [])).sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
 export async function courseAnnouncements(id: string) {
   const db = await getDb();
   const rows = (await db.select("announcements", { course_id: id })).sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -474,6 +487,7 @@ function editable(w: Awaited<ReturnType<typeof courseWork>>, a: Assignment, tz: 
     id: a.id, title: a.title, instructions: a.instructions, due: due.ymd, dueTime: due.hhmm, lateBlock: a.late_policy === "block",
     types: a.allowed_types.length ? a.allowed_types : ["any"],
     maxMb: a.max_upload_mb ?? null,
+    submitVia: a.submit_via ?? "files",
     graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => g.grader_id),
     rubric: w.rubric.filter((r) => r.assignment_id === a.id).sort((x, y) => x.position - y.position).map((r) => ({ label: r.label, pts: String(r.max_points) })),
     submitted: subs.length, graded: w.grades.filter((g) => ids.has(g.submission_id)).length,
