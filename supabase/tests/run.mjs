@@ -292,6 +292,30 @@ await rpc(admin, "set_attendance_threshold", { pct: 75 });
 ok((await db.query("select attendance_min_pct from public.app_settings")).rows[0].attendance_min_pct === 75, "admins can change the threshold");
 await rpc(admin, "set_attendance_threshold", { pct: 50 });
 
+console.log("A student's page shows only courses the instructor teaches");
+const inst2 = await signUp("karan.das@gmail.com", "Karan Das");
+await db.exec(`update public.profiles set role = 'instructor' where id = '${inst2}'`);
+const [{ id: dom2 }] = (await db.query("insert into public.domains (name) values ('SQL') returning id")).rows;
+const course2 = await rpc(inst2, "upsert_course", { name: "SQL Batch 2", domain_id: dom2, starts_on: "2027-01-04", ends_on: "2027-02-26", seats: 10, schedule_text: "", description: "", status: "open" });
+await rpc(stu, "request_enrollment", { course_id: course2 });
+await rpc(inst2, "decide_enrollment", { enrollment_ids: (await as(inst2, "select id from public.enrollments where course_id = $1", [course2])).map((r) => r.id), approve: true });
+const ses2 = (await db.query("insert into public.sessions (course_id, starts_at, duration_min, topic) values ($1, now() - interval '3 hours', 60, 'Joins') returning id", [course2])).rows[0].id;
+await rpc(inst2, "set_attendance", { session_id: ses2, student_id: stu, status: "present" });
+const seenBy = async (who) => ({
+  courses: (await as(who, "select course_id from public.enrollments where student_id = $1", [stu])).map((r) => r.course_id),
+  subs: (await as(who, "select a.course_id from public.submissions s join public.assignments a on a.id = s.assignment_id where s.student_id = $1", [stu])).map((r) => r.course_id),
+  grades: (await as(who, "select g.submission_id from public.grades g join public.submissions s on s.id = g.submission_id where s.student_id = $1", [stu])).length,
+  att: (await as(who, "select x.course_id from public.attendance t join public.sessions x on x.id = t.session_id where t.student_id = $1", [stu])).map((r) => r.course_id),
+});
+const k = await seenBy(inst2), p1 = await seenBy(inst), ad = await seenBy(admin);
+ok((await as(inst2, "select full_name from public.profiles where id = $1", [stu]))[0]?.full_name === "Emily Chen", "an instructor can see a student in their course");
+ok(k.courses.join() === course2 && p1.courses.join() === course, "each instructor sees the student's enrollment only in their own course");
+ok(k.subs.length === 0 && k.grades === 0, "another instructor can't see the student's submissions or grades from a course they don't teach");
+ok(p1.subs.length > 0 && p1.subs.every((c) => c === course) && p1.grades > 0, "the course's own instructor sees them");
+ok(k.att.every((c) => c === course2) && p1.att.every((c) => c === course) && p1.att.length > 0 && k.att.length === 1, "attendance is visible only to the instructor of that course");
+ok(ad.courses.length === 2 && ad.att.some((c) => c === course2), "admins see every course");
+await db.query("delete from public.sessions where id = $1", [ses2]);
+
 console.log("Resubmission, deactivation, closing");
 const b2 = await rpc(stu, "begin_submission", { assignment_id: asg, files: [{ name: "v2.py", size: 50, type: "text/x-python" }] });
 ok(b2.version === 2, "a resubmission gets version 2");

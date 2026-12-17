@@ -108,6 +108,7 @@ export function buildSeed(now = new Date()): Seed {
   filler.slice(0, 29).forEach((id) => enroll(py3, id));
   filler.slice(0, 25).forEach((id) => enroll(web1, id));
   enroll(py3, stu[0], "requested", ago(DAY));
+  enroll(sql2, stu[2]); // also in Karan's course: Priya never sees it on her student pages
   reqIds.forEach((id, i) => enroll(ml7, id, "requested", ago(reqs[i][2])));
 
   // ---- sessions: Mon–Fri 9:30 PM IST (16:00 UTC) for 8 weeks ----

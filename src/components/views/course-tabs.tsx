@@ -5,7 +5,7 @@ import * as Q from "@/lib/queries";
 import * as A from "@/lib/actions";
 import { ActBtn, SheetForm } from "@/components/client";
 import { Banner, BtnLink, Empty, Fl, I, List, Pill, Row, SecH, Seg, Av, GradeBadge, Tile, Tiles } from "@/components/ui";
-import { MessageButton, ScheduleFields, SessionCard } from "./common";
+import { ScheduleFields, SessionCard } from "./common";
 import { AnnounceForm, AssignmentActions, AssignmentSheet, CourseFileDrop, RequestsPicker } from "./course-client";
 import { COURSE_TZ, courseWhen, shiftSlot, fmtDay, fmtDue, fmtLongDate, fmtSize, fmtTime, fmtWhen, parseSchedule, plural, relTime, startsLabel, tzLabel, utcToZoned } from "@/lib/format";
 
@@ -252,7 +252,7 @@ async function CourseAttendance({ courseId, tz }: { courseId: string; tz: string
           <SecH t="Attendance by student" />
           <List>
             {a.students.map((st) => (
-              <Row key={st.id} t={st.name} av={st.name} s={`${st.present} of ${plural(st.counted, "class", "classes")}`} chev={false}
+              <Row key={st.id} t={st.name} av={st.name} s={`${st.present} of ${plural(st.counted, "class", "classes")}`} href={`/courses/${courseId}/students/${st.id}`}
                 rt={<AttCell a={{ present: st.present, held: st.counted, pct: st.counted ? pct(st.present, st.counted) : null }} />} />
             ))}
           </List>
@@ -443,7 +443,7 @@ export async function Grades({ v, cv }: Ctx) {
             <tbody>
               {gb.students.map((s) => (
                 <tr key={s.id}>
-                  <td>{s.name}</td>
+                  <td><Link href={`/courses/${c.id}/students/${s.id}`}>{s.name}</Link></td>
                   {gb.assignments.map((a) => {
                     const x = gb.cell(a.id, s.id);
                     const past = Date.parse(a.due_at) < Date.now();
@@ -508,27 +508,12 @@ export async function People({ cv, sp }: Ctx) {
     <>
       {head}
       {p.students.length ? (
-        <div className="tw">
-          <table>
-            <thead><tr><th>Name</th><th>Time zone</th><th className="num">Assignment avg</th><th className="num" title="Classes attended out of classes held with attendance recorded">Attendance</th><th /></tr></thead>
-            <tbody>
-              {p.students.map((s) => (
-                <tr key={s.id}>
-                  <td><span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><Av n={s.name} size={26} />{s.name}</span></td>
-                  <td style={{ color: "var(--ink2)" }}>{tzLabel(s.tz)}</td>
-                  <td className="num">{s.avg}</td>
-                  <td className="num"><AttCell a={s.att} /></td>
-                  <td className="num">
-                    <span className="actions" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-                      <MessageButton courseId={c.id} studentId={s.id} name={s.name} />
-                      <ActBtn action={A.removeStudent.bind(null, c.id, s.id)} label="Remove" cls="d sm" confirm={{ title: `Remove ${s.name}?`, msg: `They lose access to ${c.name}. Their submissions and grades are kept.`, ok: "Remove" }} />
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <List>
+          {p.students.map((s) => (
+            <Row key={s.id} t={s.name} av={s.name} href={`/courses/${c.id}/students/${s.id}`}
+              s={[s.avg === "—" ? "No grades yet" : `${s.avg} average`, s.att.pct == null ? null : `attended ${s.att.present} of ${s.att.held} classes`].filter(Boolean).join(" · ")} />
+          ))}
+        </List>
       ) : <Empty ic="person_2" t="No students yet" />}
     </>
   );

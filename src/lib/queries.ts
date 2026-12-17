@@ -542,6 +542,56 @@ export async function coursePeople(courseId: string) {
   };
 }
 
+export type WorkState = "graded" | "draft" | "submitted" | "missing" | "upcoming";
+
+/**
+ * Staff: one student's work, grades and attendance, in this course and in every
+ * other course the viewer teaches them in. Only courses the viewer teaches
+ * (admins: all) are included. Row-level security already returns nothing else
+ * (enrollments, submissions, grades and attendance all check teaches()), and the
+ * filter below keeps it that way if a policy ever widens.
+ */
+export async function studentOverview(v: Viewer, courseId: string, studentId: string) {
+  const db = await getDb();
+  const [[p], ens] = await Promise.all([db.select("profiles", { id: studentId }), db.select("enrollments", { student_id: studentId })]);
+  const kept = ens.filter((e) => e.status === "approved" || e.status === "removed");
+  const courses = kept.length ? (await db.select("courses", { id: kept.map((e) => e.course_id) })).filter((c) => v.role === "admin" || c.instructor_id === v.id) : [];
+  if (!p || p.role !== "student" || !courses.some((c) => c.id === courseId)) return null;
+  const ids = courses.map((c) => c.id);
+  const [assignments, att] = await Promise.all([db.select("assignments", { course_id: ids }), attendanceData(ids, studentId)]);
+  const published = assignments.filter((a) => a.published_at).sort((a, b) => a.due_at.localeCompare(b.due_at));
+  const subs = published.length ? (await db.select("submissions", { student_id: studentId, assignment_id: published.map((a) => a.id) })).filter((s) => s.current_version > 0) : [];
+  const grades = subs.length ? await db.select("grades", { submission_id: subs.map((s) => s.id) }) : [];
+  const sm = new Map(subs.map((s) => [s.assignment_id, s]));
+  const gm = new Map(grades.map((g) => [g.submission_id, g]));
+
+  const one = (c: Course) => {
+    const work = published.filter((a) => a.course_id === c.id).map((a) => {
+      const sub = sm.get(a.id) ?? null;
+      const grade = sub ? gm.get(sub.id) ?? null : null;
+      const state: WorkState = grade ? (grade.status === "approved" ? "graded" : "draft") : sub ? "submitted" : Date.parse(a.due_at) < Date.now() ? "missing" : "upcoming";
+      return { assignment: a, sub, grade, state };
+    });
+    const released = work.filter((w) => w.state === "graded");
+    const classes = att.sessions.filter((s) => s.course_id === c.id && att.counted.has(s.id))
+      .map((s) => { const row = att.rows.find((r) => r.session_id === s.id); return { session: s, status: row?.status ?? "absent", minutes: row?.minutes ?? 0 }; });
+    return {
+      course: c,
+      removed: kept.find((e) => e.course_id === c.id)!.status === "removed",
+      work, classes,
+      attendance: attStat(att, c.id, studentId),
+      handedIn: work.filter((w) => w.sub).length,
+      dueSoFar: work.filter((w) => w.state !== "upcoming").length,
+      missing: work.filter((w) => w.state === "missing").length,
+      toGrade: work.filter((w) => w.state === "submitted" || w.state === "draft").length,
+      average: released.length ? Math.round((released.reduce((t, w) => t + w.grade!.score / w.assignment.points, 0) / released.length) * 100) : null,
+      released: released.length,
+    };
+  };
+  const all = courses.sort((a, b) => b.starts_on.localeCompare(a.starts_on)).map(one);
+  return { student: p, here: all.find((x) => x.course.id === courseId)!, others: all.filter((x) => x.course.id !== courseId) };
+}
+
 export async function submissionsFor(v: Viewer, assignmentId: string) {
   const db = await getDb();
   const [a] = await db.select("assignments", { id: assignmentId });
