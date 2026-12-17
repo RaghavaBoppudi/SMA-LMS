@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { getSidebar, getViewer } from "@/lib/queries";
-import { NavLinks, type NavItem } from "@/components/client";
+import { DeviceTimeZone, NavLinks, type NavItem } from "@/components/client";
 import { Av } from "@/components/ui";
 import { cap, tagColor } from "@/lib/format";
+import { Wordmark } from "@/components/Logo";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const v = await getViewer();
@@ -39,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="app">
       <aside className="side">
-        <div className="brand">SMELearn</div>
+        <div className="brand"><Wordmark /></div>
         <nav className="nav" aria-label="Main">
           <NavLinks items={[...nav, ...(courses.length ? [{ href: "", icon: "", label: v.role === "student" ? "My courses" : v.role === "grader" ? "Grading" : "Teaching", section: true }] : []), ...courses]} variant="side" />
         </nav>
@@ -52,6 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
       <main className="main" id="main">{children}</main>
+      <DeviceTimeZone saved={v.saved_time_zone} />
       <nav className="tabbar" aria-label="Main">
         <NavLinks items={[...nav.slice(0, 4), settings]} variant="tab" />
       </nav>

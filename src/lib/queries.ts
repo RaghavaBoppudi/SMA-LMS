@@ -1,4 +1,5 @@
-import { utcToZoned } from "./format";
+import { TZ_COOKIE, utcToZoned, validTz } from "./format";
+import { cookies } from "next/headers";
 import "server-only";
 // Screen queries. Each reads through getDb(), so the same code runs against the
 // mock store or Supabase, and row-level security decides what comes back.
@@ -11,14 +12,16 @@ const HOLD_MS = 30 * 60_000;
 const uniq = <T,>(a: T[]) => [...new Set(a)];
 const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
 
-export type Viewer = Profile & { email: string; phone: string | null };
+/** time_zone is the device's zone when the browser has reported one; saved_time_zone is what the profile holds (used for emails). */
+export type Viewer = Profile & { email: string; phone: string | null; saved_time_zone: string };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const db = await getDb();
   if (!db.uid) return null;
   const [[p], c] = await Promise.all([db.select("profiles", { id: db.uid }), db.myContact()]);
   if (!p) return null;
-  return { ...p, email: c?.email ?? "", phone: c?.phone ?? null };
+  const device = validTz((await cookies()).get(TZ_COOKIE)?.value);
+  return { ...p, time_zone: device ?? p.time_zone, saved_time_zone: p.time_zone, email: c?.email ?? "", phone: c?.phone ?? null };
 });
 
 async function names(db: Db, maybe: (string | null)[]) {
@@ -248,7 +251,7 @@ export async function instructorHome(v: Viewer) {
   const db = await getDb();
   const mine = (await db.select("courses", { instructor_id: v.id })).filter((c) => c.status !== "closed");
   const ids = mine.map((c) => c.id);
-  if (!ids.length) return { mine, tonight: [], drafts: [], requests: [], missing: [] };
+  if (!ids.length) return { mine: await cards(db, mine), tonight: [], drafts: [], requests: [], missing: [] };
   const [sessions, assignments, enrollments] = await Promise.all([
     db.select("sessions", { course_id: ids, status: "scheduled" }),
     db.select("assignments", { course_id: ids }),
@@ -280,7 +283,7 @@ export async function instructorHome(v: Viewer) {
     }
   const nm = await names(db, [...missMap.keys()]);
   return {
-    mine,
+    mine: await cards(db, mine),
     tonight: today.map((s) => ({ session: s, course: cm.get(s.course_id)! })),
     drafts, requests,
     missing: [...missMap].map(([id, m]) => ({ id, name: nm.get(id) ?? "", ...m })),
@@ -463,13 +466,14 @@ function stateOf(sub: Submission | undefined, grade: Grade | undefined, hold: Gr
 }
 
 /** What the edit and delete controls need to know about an assignment. */
-function editable(w: Awaited<ReturnType<typeof courseWork>>, a: Assignment) {
+function editable(w: Awaited<ReturnType<typeof courseWork>>, a: Assignment, tz: string) {
   const subs = w.subs.filter((s) => s.assignment_id === a.id && s.current_version > 0);
   const ids = new Set(subs.map((s) => s.id));
-  const due = utcToZoned(a.due_at, "Asia/Kolkata");
+  const due = utcToZoned(a.due_at, tz); // the form edits the due date in the viewer's own zone
   return {
     id: a.id, title: a.title, instructions: a.instructions, due: due.ymd, dueTime: due.hhmm, lateBlock: a.late_policy === "block",
     types: a.allowed_types.length ? a.allowed_types : ["any"],
+    maxMb: a.max_upload_mb ?? null,
     graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => g.grader_id),
     rubric: w.rubric.filter((r) => r.assignment_id === a.id).sort((x, y) => x.position - y.position).map((r) => ({ label: r.label, pts: String(r.max_points) })),
     submitted: subs.length, graded: w.grades.filter((g) => ids.has(g.submission_id)).length,
@@ -480,6 +484,7 @@ export type EditableAssignment = ReturnType<typeof editable>;
 export async function courseAssignmentsStaff(courseId: string) {
   const db = await getDb();
   const w = await courseWork(db, courseId);
+  const tz = (await getViewer())?.time_zone ?? "Asia/Kolkata";
   return w.assignments.map((a) => {
     const subs = w.subs.filter((s) => s.assignment_id === a.id && s.current_version > 0);
     const gm = new Map(w.grades.map((g) => [g.submission_id, g]));
@@ -488,7 +493,7 @@ export async function courseAssignmentsStaff(courseId: string) {
       graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => w.people.get(g.grader_id) ?? ""),
       drafts: subs.filter((s) => gm.get(s.id)?.status === "draft").length,
       ungraded: subs.filter((s) => !gm.get(s.id)).length,
-      edit: editable(w, a),
+      edit: editable(w, a, tz),
     };
   });
 }
@@ -554,7 +559,7 @@ export async function submissionsFor(v: Viewer, assignmentId: string) {
     assignment: a, course,
     graders: w.ag.filter((g) => g.assignment_id === a.id).map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "" })),
     courseGraders: w.cgs.map((g) => ({ id: g.grader_id, name: w.people.get(g.grader_id) ?? "" })),
-    rows, edit: editable(w, a),
+    rows, edit: editable(w, a, (await getViewer())?.time_zone ?? "Asia/Kolkata"),
   };
 }
 

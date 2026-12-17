@@ -9,6 +9,7 @@ import type { Result } from "@/lib/actions";
 import { Confirm, DeleteWarning, Sheet, toast, useAct } from "@/components/client";
 import type { EditableAssignment } from "@/lib/queries";
 import { Av, I } from "@/components/ui";
+import { tzLabel } from "@/lib/format";
 
 const clearErrs = (f: HTMLElement) => {
   f.querySelectorAll(".bad").forEach((x) => x.classList.remove("bad"));
@@ -47,18 +48,18 @@ export function AnnounceForm({ courseId }: { courseId: string }) {
 const TYPES = ["any", "ipynb", "py", "sql", "csv", "pdf", "docx", "zip"];
 
 /** "New assignment", or with `a`, "Edit" for an existing one. */
-export function AssignmentSheet({ courseId, graders, a }: { courseId: string; graders: { id: string; name: string }[]; a?: EditableAssignment }) {
+export function AssignmentSheet({ courseId, graders, a, defaultMb }: { courseId: string; graders: { id: string; name: string }[]; a?: EditableAssignment; defaultMb: number }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       {a ? <button type="button" className="btn s sm" onClick={() => setOpen(true)}>Edit</button>
         : <button type="button" className="btn p" onClick={() => setOpen(true)}><I n="plus" />New assignment</button>}
-      {open && <AssignmentForm courseId={courseId} graders={graders} a={a} onClose={() => setOpen(false)} />}
+      {open && <AssignmentForm courseId={courseId} graders={graders} a={a} defaultMb={defaultMb} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; graders: { id: string; name: string }[]; a?: EditableAssignment; onClose: () => void }) {
+function AssignmentForm({ courseId, graders, a, defaultMb, onClose }: { courseId: string; graders: { id: string; name: string }[]; a?: EditableAssignment; defaultMb: number; onClose: () => void }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const { act, pending } = useAct();
@@ -76,7 +77,7 @@ function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; g
     const v = (n: string) => (f.querySelector(`[name="${n}"]`) as HTMLInputElement).value;
     const r = await act(() => A.saveAssignment({
       id: a?.id, courseId, title: v("title"), instructions: v("instructions"), dueDate: v("due"), dueTime: v("dueTime"), lateBlock: v("late") === "block",
-      types, graders: pick, rubric: rub.map((x) => ({ label: x.label, max_points: Number(x.pts) })),
+      types, graders: pick, rubric: rub.map((x) => ({ label: x.label, max_points: Number(x.pts) })), maxMb: Number(v("max_mb")) || null,
     }));
     if (r.ok) {
       onClose();
@@ -85,13 +86,13 @@ function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; g
   };
 
   return (
-        <Sheet title={a ? "Edit assignment" : "New assignment"} ok={a ? "Save" : "Publish"} okRight={!!a} busy={pending} onOk={submit} onClose={onClose}>
+        <Sheet title={a ? "Edit assignment" : "New assignment"} ok={a ? "Save" : "Publish"} busy={pending} onOk={submit} onClose={onClose}>
           <div className="form" ref={box}>
             <label className="fl"><span>Title</span><input className="inp" name="title" defaultValue={a?.title} placeholder="Week 5: Logistic regression" /><div className="err" data-err="title" /></label>
             <label className="fl"><span>Instructions</span><textarea className="inp" name="instructions" defaultValue={a?.instructions} placeholder="What should students hand in?" /></label>
             <div className="two">
               <label className="fl"><span>Due date</span><input className="inp" type="date" name="due" defaultValue={a?.due} /><div className="err" data-err="due" /></label>
-              <label className="fl"><span>Time (IST)</span><input className="inp" type="time" name="dueTime" defaultValue={a?.dueTime ?? "21:30"} /></label>
+              <label className="fl"><span>Time ({tzLabel(Intl.DateTimeFormat().resolvedOptions().timeZone)})</span><input className="inp" type="time" name="dueTime" defaultValue={a?.dueTime ?? "21:30"} /></label>
             </div>
             <label className="fl"><span>Late work</span>
               <select className="inp" name="late" defaultValue={a?.lateBlock ? "block" : "accept"}><option value="accept">Accept, marked late</option><option value="block">Don’t accept</option></select>
@@ -107,6 +108,14 @@ function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; g
               <input type="hidden" name="types" />
               <div className="err" data-err="types">{types.length ? "" : "Pick at least one type, or Any type"}</div>
             </div>
+            <label className="fl"><span>Largest file</span>
+              <select className="inp" name="max_mb" defaultValue={a?.maxMb ? String(a.maxMb) : ""}>
+                <option value="">{defaultMb} MB (default)</option>
+                {[10, 20, 50].filter((m) => m !== defaultMb).map((m) => <option key={m} value={m}>{m} MB</option>)}
+              </select>
+              <div className="err" data-err="max_mb" />
+              <small>Per file. Notebooks with outputs or zipped datasets may need more.</small>
+            </label>
             <div className="fl"><span>Graders</span>
               <div className="chips">
                 {graders.length ? graders.map((g) => (
@@ -139,13 +148,13 @@ function AssignmentForm({ courseId, graders, a, onClose }: { courseId: string; g
 }
 
 /** Edit and Delete for one assignment. */
-export function AssignmentActions({ courseId, graders, a }: { courseId: string; graders: { id: string; name: string }[]; a: EditableAssignment }) {
+export function AssignmentActions({ courseId, graders, a, defaultMb }: { courseId: string; graders: { id: string; name: string }[]; a: EditableAssignment; defaultMb: number }) {
   const [ask, setAsk] = useState(false);
   const { act, pending } = useAct();
   const del = () => { setAsk(false); act(() => A.deleteAssignment(a.id, courseId), { go: true }); };
   return (
     <div className="actions">
-      <AssignmentSheet courseId={courseId} graders={graders} a={a} />
+      <AssignmentSheet courseId={courseId} graders={graders} a={a} defaultMb={defaultMb} />
       <button type="button" className="btn d sm" disabled={pending} onClick={() => setAsk(true)}>Delete</button>
       {ask && (a.submitted ? (
         <DeleteWarning title={`Delete ${a.title}?`} ok="Delete assignment" onClose={() => setAsk(false)} onOk={del}

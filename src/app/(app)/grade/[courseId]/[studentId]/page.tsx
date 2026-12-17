@@ -2,9 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { Hd } from "@/components/PageHeader";
 import { getViewer, graderStudent } from "@/lib/queries";
 import { List, Pill, Row } from "@/components/ui";
-import { fmtDue, fmtWhen } from "@/lib/format";
+import { fmtDue, fmtWhen, tzLabel } from "@/lib/format";
 
-const IST = "Asia/Kolkata";
 
 export default async function GraderStudentPage({ params }: { params: Promise<{ courseId: string; studentId: string }> }) {
   const { courseId, studentId } = await params;
@@ -27,7 +26,7 @@ export default async function GraderStudentPage({ params }: { params: Promise<{ 
           const open = state === "todo" || state === "draft";
           return (
             <Row key={a.id} t={a.title} ic="doc_text" ict={state === "todo" ? "o" : ""} rt={lab[state]} dim={state === "held" || state === "none"}
-              s={sub ? `Submitted ${fmtWhen(sub.submitted_at!, IST)}${sub.is_late ? " · late" : ""}${grade && state !== "todo" ? ` · ${grade.score}/${a.points}` : ""}` : `Due ${fmtDue(a.due_at, IST)} IST`}
+              s={sub ? `Submitted ${fmtWhen(sub.submitted_at!, v.time_zone)}${sub.is_late ? " · late" : ""}${grade && state !== "todo" ? ` · ${grade.score}/${a.points}` : ""}` : `Due ${fmtDue(a.due_at, v.time_zone)} ${tzLabel(v.time_zone)}`}
               href={open ? `/grade/${courseId}/${studentId}/${a.id}` : undefined} chev={open} />
           );
         })}

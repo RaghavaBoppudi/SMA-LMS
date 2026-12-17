@@ -4,9 +4,8 @@ import { redirect } from "next/navigation";
 import { adminAttendance, getViewer } from "@/lib/queries";
 import { BtnLink, Empty, List, Pill, Row } from "@/components/ui";
 import { AttCell } from "@/components/views/course-tabs";
-import { fmtDay, fmtRange, fmtTime, plural } from "@/lib/format";
+import { fmtDay, fmtRange, fmtTime, plural, tzLabel } from "@/lib/format";
 
-const IST = "Asia/Kolkata";
 
 /** Admin: attendance per batch, per student, and each student's classes. */
 export default async function AdminAttendance({ searchParams }: { searchParams: Promise<{ course?: string; student?: string }> }) {
@@ -29,7 +28,7 @@ export default async function AdminAttendance({ searchParams }: { searchParams: 
             const row = r.data.rows.find((x) => x.session_id === s.id && x.student_id === st.id);
             const cancelled = s.status === "cancelled";
             const status = cancelled ? "cancelled" : row?.status ?? (r.data.counted.has(s.id) ? "absent" : null);
-            return <Row key={s.id} t={`${fmtDay(s.starts_at, IST)} · ${fmtTime(s.starts_at, IST)} IST`} chev={false} dim={cancelled}
+            return <Row key={s.id} t={`${fmtDay(s.starts_at, v.time_zone)} · ${fmtTime(s.starts_at, v.time_zone)} ${tzLabel(v.time_zone)}`} chev={false} dim={cancelled}
               s={[s.topic, row?.minutes ? `${row.minutes} min in Zoom` : null, row?.source === "manual" ? "marked by instructor" : null].filter(Boolean).join(" · ")}
               rt={status === "present" ? <Pill c="g">Present</Pill> : status === "absent" ? <Pill c="r">Absent</Pill> : cancelled ? <Pill>Cancelled</Pill> : <Pill>Not recorded</Pill>} />;
           })}

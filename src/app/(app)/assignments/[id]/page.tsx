@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Hd } from "@/components/PageHeader";
 import { getSettings, getViewer, studentAssignment } from "@/lib/queries";
 import { BtnLink, Empty, I, List, Row, FileRow } from "@/components/ui";
-import { UploadBox } from "@/components/views/UploadBox";
+import { UploadBox, DeleteSubmission } from "@/components/views/UploadBox";
 import { fmtDue, fmtSize, fmtWhen } from "@/lib/format";
 
 export default async function AssignmentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ replace?: string }> }) {
@@ -18,8 +18,9 @@ export default async function AssignmentPage({ params, searchParams }: { params:
   const blocked = past && a.late_policy === "block";
   const closed = c.status === "closed";
   const types = a.allowed_types.length ? a.allowed_types.map((t) => "." + t).join(", ") : "Any file type";
-  const edit = !s || sp.replace === "1";
-  const max = (await getSettings()).max_upload_mb;
+  // Replacing is only offered before the due date; the database refuses it after (migration 0011).
+  const edit = !s || (sp.replace === "1" && !past);
+  const max = a.max_upload_mb ?? (await getSettings()).max_upload_mb;
   const back = `/courses/${c.id}/assignments`;
 
   const fileList = (
@@ -59,9 +60,14 @@ export default async function AssignmentPage({ params, searchParams }: { params:
             <div className="eyebrow" style={{ color: "var(--green)", display: "flex", gap: 6, alignItems: "center" }}>
               <I n="checkmark_circle" /> Submitted {fmtWhen(s.submitted_at!, tz)}{s.is_late ? " · late" : ""}
             </div>
-            <div style={{ color: "var(--ink2)" }}>{past ? "Your grader will look at it soon." : `Your grader will look at it soon. You can replace your files until ${fmtDue(a.due_at, tz)}.`}</div>
+            <div style={{ color: "var(--ink2)" }}>{past ? "Your grader will look at it soon. The due date has passed, so it can’t be changed." : `Your grader will look at it soon. You can replace or delete it until ${fmtDue(a.due_at, tz)}.`}</div>
           </div>
-          {!past && !closed && <BtnLink href={`/assignments/${a.id}?replace=1`} cls="s">Replace files</BtnLink>}
+          {!past && !closed && (
+            <div className="actions">
+              <DeleteSubmission assignmentId={a.id} />
+              <BtnLink href={`/assignments/${a.id}?replace=1`} cls="s">Replace files</BtnLink>
+            </div>
+          )}
         </div>
         {fileList}
       </>

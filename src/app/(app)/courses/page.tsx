@@ -5,7 +5,7 @@ import { ActBtn } from "@/components/client";
 import { Empty, I, List, Pill, Row, Seg } from "@/components/ui";
 import { NewCourseButton } from "@/components/views/common";
 import { requestEnrollment, withdrawRequest } from "@/lib/actions";
-import { cap, fmtRange } from "@/lib/format";
+import { cap, fmtRange, courseWhen } from "@/lib/format";
 
 export default async function Courses({ searchParams }: { searchParams: Promise<{ cs?: string }> }) {
   const v = (await getViewer())!;
@@ -22,7 +22,7 @@ async function StudentCourses() {
       <Hd t="Courses" />
       <h2>Enrolled</h2>
       {enrolled.length ? (
-        <List>{enrolled.map((c) => <Row key={c.id} t={c.name} s={`${c.schedule_text} · ${c.instructor}${c.status === "closed" ? " · closed" : ""}`} ic="book" ict={c.status === "closed" ? "" : "o"} href={`/courses/${c.id}`} />)}</List>
+        <List>{enrolled.map((c) => <Row key={c.id} t={c.name} s={`${courseWhen(c, v.time_zone)} · ${c.instructor}${c.status === "closed" ? " · closed" : ""}`} ic="book" ict={c.status === "closed" ? "" : "o"} href={`/courses/${c.id}`} />)}</List>
       ) : (
         <div className="card empty" style={{ padding: 28 }}>None yet</div>
       )}
@@ -42,7 +42,7 @@ async function StudentCourses() {
             {c.description && <div style={{ color: "var(--ink2)" }}>{c.description}</div>}
             <dl className="kv">
               <dt><I n="calendar" /></dt><dd>{fmtRange(c.starts_on, c.ends_on)}</dd>
-              <dt><I n="clock" /></dt><dd>{c.schedule_text}</dd>
+              <dt><I n="clock" /></dt><dd>{courseWhen(c, v.time_zone)}</dd>
               <dt><I n="person_2" /></dt><dd>{c.full ? "Full" : `${c.seats - c.taken} of ${c.seats} seats left`}</dd>
             </dl>
             <div style={{ marginTop: 6 }}>

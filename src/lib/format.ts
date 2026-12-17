@@ -11,7 +11,14 @@ export const TIME_ZONES = [
   { value: "Pacific/Honolulu", label: "Hawaii" },
   { value: "Asia/Kolkata", label: "India" },
 ];
-export const tzLabel = (tz: string) => TIME_ZONES.find((z) => z.value === tz)?.label ?? tz.split("/").pop()!.replace(/_/g, " ");
+/** Old names some browsers still report (Chrome says Asia/Calcutta). */
+const TZ_ALIAS: Record<string, string> = { "Asia/Calcutta": "Asia/Kolkata", "US/Eastern": "America/New_York", "US/Central": "America/Chicago", "US/Mountain": "America/Denver", "US/Pacific": "America/Los_Angeles", "US/Arizona": "America/Phoenix", "US/Alaska": "America/Anchorage", "US/Hawaii": "Pacific/Honolulu" };
+export const normTz = (tz: string) => TZ_ALIAS[tz] ?? tz;
+export const tzLabel = (tz: string) => TIME_ZONES.find((z) => z.value === normTz(tz))?.label ?? shortZone(tz);
+/** "GMT", "CET", "GMT+8": the browser's own short name for zones outside the list above. */
+function shortZone(tz: string) {
+  try { return new Intl.DateTimeFormat("en-GB", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? tz; } catch { return tz.split("/").pop()!.replace(/_/g, " "); }
+}
 
 const fmt = (iso: string | Date, tz: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...o }).format(typeof iso === "string" ? new Date(iso) : iso);
@@ -121,3 +128,56 @@ export function parseSchedule(text: string): { days: number[]; time: string } | 
   const h = ap ? (Number(m[1]) % 12) + (ap === "PM" ? 12 : 0) : Number(m[1]);
   return { days: [...days].sort((x, y) => x - y), time: `${String(h).padStart(2, "0")}:${m[2]}` };
 }
+
+// ---------------- the viewer's own time zone ----------------
+// The browser knows its IANA zone (Intl, no permission prompt). The root layout writes it to this cookie,
+// the server reads it in getViewer, and every page formats times with it.
+export const TZ_COOKIE = "smelearn_tz";
+export const COURSE_TZ = "Asia/Kolkata"; // weekly schedules are stored in the course's zone, IST
+
+/** A real IANA zone name, or null. */
+export function validTz(tz: string | null | undefined) {
+  if (!tz) return null;
+  try { const z = normTz(decodeURIComponent(tz)); new Intl.DateTimeFormat("en-US", { timeZone: z }); return z.length <= 64 ? z : null; } catch { return null; }
+}
+
+/** Monday 00:00 UTC of the current week, so a weekly slot converts with this week's daylight-saving offsets. */
+function weekStart() {
+  const n = new Date(); const d = (n.getUTCDay() + 6) % 7;
+  return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - d);
+}
+
+/**
+ * Move a weekly slot between zones. Days move with the clock: 7:30 AM IST on Monday is Sunday evening in New York.
+ * Returns ISO weekdays and "HH:MM" in the target zone.
+ */
+export function shiftSlot(days: number[], hhmm: string, from: string, to: string) {
+  const out = new Set<number>(); let time = hhmm;
+  const ws = weekStart();
+  for (const d of days) {
+    const ymd = new Date(ws + (d - 1) * 86_400_000).toISOString().slice(0, 10);
+    const utc = zonedToUtc(ymd, hhmm, from);
+    const wd = new Intl.DateTimeFormat("en-US", { timeZone: to, weekday: "short" }).format(new Date(utc));
+    out.add(WEEKDAYS.indexOf(wd as (typeof WEEKDAYS)[number]) + 1);
+    time = utcToZoned(utc, to).hhmm;
+  }
+  return { days: [...out].sort((x, y) => x - y), time };
+}
+
+/** A course's weekly slot as someone in `tz` lives it: { days: "Mon–Fri", time: "10:00 AM Central" }. */
+export function localSlot(days: number[], hhmm: string | null, tz: string) {
+  if (!days.length || !hhmm) return null;
+  const s = shiftSlot(days, hhmm, COURSE_TZ, tz);
+  return { days: daysText(s.days), time: `${clock12(s.time)} ${tzLabel(tz)}` };
+}
+
+/** The course's schedule in the viewer's zone, split for layouts that lead with the time. Falls back to the stored text. */
+export function courseSlot(c: { meet_days: number[]; meet_time: string | null; schedule_text: string }, tz: string) {
+  const p = c.meet_time ? { days: c.meet_days, time: c.meet_time.slice(0, 5) } : parseSchedule(c.schedule_text ?? "");
+  const l = p && localSlot(p.days, p.time, tz);
+  if (l) return l;
+  const [days, ...rest] = (c.schedule_text ?? "").split(" · ");
+  return rest.length ? { days, time: rest.join(" · ") } : { days: "", time: days };
+}
+/** "Mon–Fri · 10:00 AM Central" in the viewer's zone. */
+export const courseWhen = (c: Parameters<typeof courseSlot>[0], tz: string) => { const s = courseSlot(c, tz); return [s.days, s.time].filter(Boolean).join(" · "); };

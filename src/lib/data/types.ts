@@ -147,6 +147,7 @@ export interface Assignment {
   due_at: string;
   points: number;
   allowed_types: string[]; // empty means any
+  max_upload_mb?: number | null; // null: the portal default (app_settings)
   late_policy: LatePolicy;
   published_at: string | null;
   created_at: string;

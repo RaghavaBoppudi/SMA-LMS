@@ -352,6 +352,7 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     need(c.teaches(a.course_id));
     need(a.title.trim(), "Give it a title");
     need(!isNaN(Date.parse(a.due_at)), "Pick a due date");
+    need(a.max_upload_mb == null || [10, 20, 50].includes(a.max_upload_mb), "Pick 10, 20 or 50 MB");
     need(a.rubric.length && a.rubric.every((r) => r.label.trim() && r.max_points > 0), "Each rubric line needs a name and points");
     const allowed = new Set(c.S.course_graders.filter((x) => x.course_id === a.course_id).map((x) => x.grader_id));
     need(a.graders.every((gid) => allowed.has(gid) && isStaffGrader(c.S.profiles.find((p) => p.id === gid))), "Pick graders who are on this course.");
@@ -364,12 +365,12 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
       const key = (rs: { label: string; max_points: number }[]) => JSON.stringify(rs.map((r) => [r.label.trim(), Number(r.max_points)]));
       same = key(a.rubric) === key(c.S.rubric_criteria.filter((r) => r.assignment_id === id).sort((p, q) => p.position - q.position));
       need(same || !c.S.submissions.some((s) => s.assignment_id === id && c.S.grades.some((g) => g.submission_id === s.id)), "The rubric can’t change once work has been graded.");
-      Object.assign(x!, { title: a.title.trim(), instructions: a.instructions, due_at: a.due_at, points, allowed_types: a.allowed_types, late_policy: a.late_policy, published_at: x!.published_at ?? (a.publish ? now() : null) });
+      Object.assign(x!, { title: a.title.trim(), instructions: a.instructions, due_at: a.due_at, points, allowed_types: a.allowed_types, late_policy: a.late_policy, max_upload_mb: a.max_upload_mb ?? null, published_at: x!.published_at ?? (a.publish ? now() : null) });
       dueChanged(c, id, a.due_at);
       if (!same) c.S.rubric_criteria = c.S.rubric_criteria.filter((r) => r.assignment_id !== id);
     } else {
       id = randomUUID();
-      c.S.assignments.push({ id, course_id: a.course_id, title: a.title.trim(), instructions: a.instructions, due_at: a.due_at, points, allowed_types: a.allowed_types, late_policy: a.late_policy, published_at: a.publish ? now() : null, created_at: now() });
+      c.S.assignments.push({ id, course_id: a.course_id, title: a.title.trim(), instructions: a.instructions, due_at: a.due_at, points, allowed_types: a.allowed_types, late_policy: a.late_policy, max_upload_mb: a.max_upload_mb ?? null, published_at: a.publish ? now() : null, created_at: now() });
     }
     if (!same) a.rubric.forEach((r, i) => c.S.rubric_criteria.push({ id: `${id}-r${i + 1}`, assignment_id: id!, label: r.label.trim(), max_points: r.max_points, position: i }));
     c.S.assignment_graders = c.S.assignment_graders.filter((x) => x.assignment_id !== id);
@@ -411,14 +412,16 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     need(c.courseOf(x!.course_id)!.status !== "closed", "This course is closed.");
     const late = Date.now() > Date.parse(x!.due_at);
     need(!(late && x!.late_policy === "block"), "Submissions are closed for this assignment.");
+    need(!(late && c.S.submissions.some((s) => s.assignment_id === x!.id && s.student_id === c.uid && s.current_version > 0)), "The due date has passed, so your submission can’t be changed.");
     need(a.files.length > 0 && a.files.length <= 10, "Add between 1 and 10 files.");
-    const max = c.S.app_settings[0].max_upload_mb * 1_048_576;
+    const maxMb = x!.max_upload_mb ?? c.S.app_settings[0].max_upload_mb;
+    const max = maxMb * 1_048_576;
     for (const f of a.files) {
       const ext = (f.name.split(".").pop() || "").toLowerCase();
       need(!x!.allowed_types.length || x!.allowed_types.includes(ext), `${f.name}: this assignment takes ${x!.allowed_types.map((t) => "." + t).join(", ")}`);
       need(!BLOCKED_EXT.has(ext), `${f.name}: programs can’t be uploaded`);
       need(f.size > 0, `${f.name} is empty`);
-      need(f.size <= max, `${f.name} is over ${c.S.app_settings[0].max_upload_mb} MB`);
+      need(f.size <= max, `${f.name} is over ${maxMb} MB`);
     }
     let sub = c.S.submissions.find((s) => s.assignment_id === x!.id && s.student_id === c.uid);
     if (!sub) {
@@ -434,6 +437,21 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
       return { id, storage_path, name: f.name };
     });
     return { submission_id: sub.id, version, files };
+  },
+  /** Mirrors public.withdraw_submission (0011): own submission, before the due date, nothing graded. */
+  withdraw_submission(c, a) {
+    const x = c.assignmentOf(a.assignment_id);
+    need(x && c.enrolled(x.course_id), "You’re not enrolled in this course.");
+    need(c.courseOf(x!.course_id)!.status !== "closed", "This course is closed.");
+    const sub = c.S.submissions.find((s) => s.assignment_id === x!.id && s.student_id === c.uid);
+    need(sub && sub.current_version > 0, "There’s nothing to delete.");
+    need(Date.now() <= Date.parse(x!.due_at), "The due date has passed, so your submission can’t be deleted.");
+    need(!c.S.grades.some((g) => g.submission_id === sub!.id), "It’s already being graded, so it can’t be deleted.");
+    const paths = c.S.submission_files.filter((f) => f.submission_id === sub!.id && !f.deleted_at).map((f) => f.storage_path);
+    c.S.submission_files = c.S.submission_files.filter((f) => f.submission_id !== sub!.id);
+    c.S.grading_holds = c.S.grading_holds.filter((h) => h.submission_id !== sub!.id);
+    c.S.submissions = c.S.submissions.filter((s) => s.id !== sub!.id);
+    return paths;
   },
   finish_submission(c, a) {
     const sub = c.subOf(a.submission_id);

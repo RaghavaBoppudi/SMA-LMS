@@ -3,9 +3,9 @@
 a.row,a.ni,.tabs a,.seg a,.tabbar a,.chip{color:inherit}
 .tabs a{padding:10px 12px;font-weight:500;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;min-height:44px;transition:color .15s;display:inline-flex;align-items:center}
 @media(hover:hover){.tabs a:hover{color:var(--ink)}}
-.tabs a[aria-current=page]{color:var(--acc-ink);border-color:var(--acc)}
+.tabs a[aria-current=page]{color:var(--ink);border-color:var(--ink)}
 .seg a{padding:6px 16px;border-radius:980px;font-size:13px;font-weight:500;white-space:nowrap;color:var(--ink);min-height:30px;transition:background .15s;display:inline-flex;align-items:center}
-.seg a[aria-pressed=true]{background:var(--raised);box-shadow:var(--neu-out-xs);color:var(--acc-ink)}
+.seg a[aria-pressed=true]{background:var(--raised);box-shadow:var(--lift-sm);color:var(--ink)}
 @media(max-width:899px){
 .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:500;color:var(--ink2);min-height:48px;justify-content:center}
 .tabbar a .f7-icons{font-size:24px}
@@ -26,4 +26,4 @@ a.row,a.ni,.tabs a,.seg a,.tabbar a,.chip{color:inherit}
 .pageload i{display:block;border-radius:12px;background:var(--fill);animation:pl 1.2s ease-in-out infinite alternate}
 @keyframes pl{to{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.pageload i{animation:none}}
-.tabs a:has(.lb[data-on]){color:var(--ink);border-bottom-color:var(--acc)}
+.tabs a:has(.lb[data-on]){color:var(--ink);border-bottom-color:var(--ink3)}

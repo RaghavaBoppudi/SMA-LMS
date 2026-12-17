@@ -187,6 +187,38 @@ ok((await db.query("select (select count(*) from public.submissions where assign
 ok((await db.query("select detail from public.audit_log where action = 'assignments.delete'")).rows[0]?.detail?.includes("1 submission"), "the deletion is in the activity log");
 ok((await db.query("select count(*)::int n from public.email_outbox where status = 'queued' and data->>'assignment_id' = $1", [temp])).rows[0].n === 0, "waiting emails about it are dropped");
 
+console.log("Students change or delete their own submission until the due date (0011)");
+const own = await rpc(inst, "upsert_assignment", { course_id: course, title: "Week 2: Pandas", instructions: "", due_at: new Date(Date.now() + 3 * 864e5).toISOString(), allowed_types: [], late_policy: "accept", graders: [], rubric: [{ label: "Done", max_points: 1 }], publish: true, max_upload_mb: 10 });
+ok((await as(stu, "select max_upload_mb from public.assignments where id = $1", [own]))[0]?.max_upload_mb === 10, "the instructor sets the upload limit on the assignment");
+await fails(rpc(stu, "begin_submission", { assignment_id: own, files: [{ name: "big.csv", size: 11 * 1048576, type: "x" }] }), /over 10 MB/, "the assignment's own limit is enforced");
+await fails(rpc(inst, "upsert_assignment", { course_id: course, title: "x", instructions: "", due_at: newDue, allowed_types: [], late_policy: "accept", graders: [], rubric: [{ label: "x", max_points: 1 }], publish: true, max_upload_mb: 500 }), /10, 20 or 50/, "only 10, 20 or 50 MB");
+const submitOwn = async (who, name) => {
+  const x = await rpc(who, "begin_submission", { assignment_id: own, files: [{ name, size: 5, type: "text/csv" }] });
+  await rpc(who, "finish_submission", { submission_id: x.submission_id, version: x.version, checks: [{ file_id: x.files[0].id, ok: true, note: null, zip_listing: null }] });
+  return x;
+};
+const o1 = await submitOwn(stu, "v1.csv");
+const o2 = await submitOwn(stu, "v2.csv");
+ok(o2.version === 2, "a student can replace their files before the due date");
+await submitOwn(stu2, "theirs.csv");
+await fails(rpc(stu2, "withdraw_submission", { assignment_id: anyType }), /nothing to delete/, "nothing to delete where you haven't submitted");
+await fails(as(stu, "delete from public.submissions where id = $1", [o1.submission_id]), /permission denied/, "students can't delete rows directly");
+const removed = await rpc(stu, "withdraw_submission", { assignment_id: own });
+ok(removed.length === 2 && removed.includes(o1.files[0].storage_path) && removed.includes(o2.files[0].storage_path), "deleting returns every version's files to remove");
+ok((await db.query("select count(*)::int n from public.submissions where id = $1", [o1.submission_id])).rows[0].n === 0, "the submission is gone");
+ok((await db.query("select count(*)::int n from public.submissions where assignment_id = $1 and student_id = $2", [own, stu2])).rows[0].n === 1, "another student's submission is untouched");
+const o3 = await submitOwn(stu, "again.csv");
+ok(o3.version === 1, "a student can submit again after deleting");
+const [oc] = await as(inst, "select id from public.rubric_criteria where assignment_id = $1", [own]);
+await rpc(inst, "save_grade", { submission_id: o3.submission_id, criterion_scores: { [oc.id]: 1 }, feedback: "" });
+await fails(rpc(stu, "withdraw_submission", { assignment_id: own }), /being graded/, "graded work can't be deleted");
+await db.query("update public.assignments set due_at = now() - interval '1 hour' where id = $1", [own]);
+await fails(rpc(stu2, "withdraw_submission", { assignment_id: own }), /due date has passed/, "after the due date a submission can't be deleted");
+await fails(rpc(stu2, "begin_submission", { assignment_id: own, files: [{ name: "late.csv", size: 5, type: "x" }] }), /can’t be changed/, "after the due date a submission can't be replaced");
+await db.query("delete from public.submissions where assignment_id = $1", [own]);
+const lateFirst = await rpc(stu2, "begin_submission", { assignment_id: own, files: [{ name: "late.csv", size: 5, type: "x" }] });
+ok(lateFirst.version === 1, "a first, late submission is still taken where late work is accepted");
+
 console.log("Weekly schedule and cancelling classes");
 await fails(rpc(stu, "set_course_schedule", { course_id: course, days: [1, 2, 3, 4, 5], time: "21:30", duration_min: 90, schedule_text: "x" }), /permission/, "students can't set the schedule");
 await fails(rpc(inst, "set_course_schedule", { course_id: course, days: [], time: "21:30", duration_min: 90, schedule_text: "x" }), /Pick at least one day/, "a schedule needs at least one day");

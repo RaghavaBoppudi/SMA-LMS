@@ -1,19 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { completeOnboarding } from "@/lib/actions";
-import { TIME_ZONES } from "@/lib/format";
+import { normTz, tzLabel } from "@/lib/format";
 import { useAct } from "@/components/client";
 import { Fl } from "@/components/ui";
 
 export function OnboardForm({ name, email, phone, tz }: { name: string; email: string; phone: string; tz: string }) {
+  // The device's own time zone (no permission needed). Every time in SMELearn follows it.
   const [zone, setZone] = useState(tz);
-  const [detected, setDetected] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const { act, pending } = useAct();
-  useEffect(() => {
-    const d = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (TIME_ZONES.some((z) => z.value === d)) { setDetected(d); setZone(d); }
-  }, []);
+  useEffect(() => { setZone(normTz(Intl.DateTimeFormat().resolvedOptions().timeZone || tz)); }, [tz]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const f = form.current!;
@@ -31,11 +28,8 @@ export function OnboardForm({ name, email, phone, tz }: { name: string; email: s
       <Fl label="Full name" name="name"><input className="inp" name="name" defaultValue={name} autoComplete="name" /></Fl>
       <Fl label="Email"><input className="inp" readOnly value={email} /></Fl>
       <Fl label="Phone or WhatsApp" opt name="phone"><input className="inp" name="phone" inputMode="tel" placeholder="+1 555 014 2299" defaultValue={phone} /></Fl>
-      <Fl label="Time zone">
-        <select className="inp" name="tz" value={zone} onChange={(e) => setZone(e.target.value)}>
-          {TIME_ZONES.map((z) => <option key={z.value} value={z.value}>{z.label} Time{z.value === detected ? " · detected" : ""}</option>)}
-        </select>
-      </Fl>
+      <input type="hidden" name="tz" value={zone} />
+      <small className="note" style={{ margin: 0 }}>Times are shown in {tzLabel(zone)} time, from this device.</small>
       <button className="btn p l w" type="submit" disabled={pending}>{pending ? <span className="spin" /> : "Continue"}</button>
     </form>
   );

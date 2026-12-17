@@ -12,7 +12,7 @@ import { getDb, DbError, isMock, DEMO_COOKIE } from "./data";
 import { getViewer } from "./queries";
 import { checkFile } from "./files/check";
 import { readObject, removeObjects, signedUploadUrl } from "./storage";
-import { scheduleText, zonedToUtc } from "./format";
+import { COURSE_TZ, scheduleText, shiftSlot, utcToZoned, validTz, zonedToUtc } from "./format";
 import { flushOutbox, inviteLink, sendInviteEmail } from "./email";
 import type { UploadIntent } from "./data/types";
 
@@ -68,14 +68,19 @@ export async function completeOnboarding(f: FormData): Promise<Result> {
   if (name.length < 2) return { ok: false, error: "Enter your full name", field: "name" };
   if (phone && !/^\+?[0-9 ()-]{7,20}$/.test(phone)) return { ok: false, error: "Use digits, spaces or a leading +", field: "phone" };
   return run(async () => {
-    await (await getDb()).rpc("complete_onboarding", { full_name: name, phone: phone || null, time_zone: str(f, "tz") || "America/New_York" });
+    await (await getDb()).rpc("complete_onboarding", { full_name: name, phone: phone || null, time_zone: validTz(str(f, "tz")) ?? (await myTz()) });
     return { message: "You’re all set", data: "/" };
   });
 }
 
-export async function updateTimeZone(tz: string) {
+/** The zone the viewer's forms are shown in (their device's), so typed dates and times mean what they saw. */
+async function myTz() { return (await getViewer())?.time_zone ?? COURSE_TZ; }
+
+export async function updateTimeZone(raw: string) {
   return run(async () => {
-    await (await getDb()).rpc("update_profile", { time_zone: tz });
+    const tz = validTz(raw);
+    if (!tz) fail("That isn't a time zone");
+    await (await getDb()).rpc("update_profile", { time_zone: tz! });
     return "Saved. Times now show in your time zone.";
   });
 }
@@ -128,7 +133,7 @@ export async function createCourse(f: FormData): Promise<Result> {
     if (!str(f, "name")) fail("Name the course", "name");
     if (!(seats > 0 && seats <= 500)) fail("Enter a number from 1 to 500", "seats");
     if (str(f, "ends_on") <= str(f, "starts_on")) fail("Must be after the start date", "ends_on");
-    const sch = readSchedule(f);
+    const sch = readSchedule(f, await myTz());
     const db = await getDb();
     const id = await db.rpc("upsert_course", {
       name: str(f, "name"), domain_id: str(f, "domain_id"), starts_on: str(f, "starts_on"), ends_on: str(f, "ends_on"), seats,
@@ -139,16 +144,18 @@ export async function createCourse(f: FormData): Promise<Result> {
   });
 }
 /** Days, time and length from a ScheduleFields form. */
-function readSchedule(f: FormData) {
+function readSchedule(f: FormData, tz: string) {
   const days = f.getAll("days").map(Number).filter((d) => d >= 1 && d <= 7);
   const time = str(f, "time"), duration_min = Number(str(f, "duration") || 90);
   if (!days.length) fail("Pick at least one day", "days");
   if (!/^\d{2}:\d{2}$/.test(time)) fail("Pick a start time", "time");
-  return { days, time, duration_min, schedule_text: scheduleText(days, time) };
+  // The form is filled in the viewer's own zone; the course keeps its weekly slot in IST.
+  const ist = shiftSlot(days, time, tz, COURSE_TZ);
+  return { days: ist.days, time: ist.time, duration_min, schedule_text: scheduleText(ist.days, ist.time) };
 }
 export async function setCourseSchedule(courseId: string, f: FormData) {
   return run(async () => {
-    const n = await (await getDb()).rpc("set_course_schedule", { course_id: courseId, ...readSchedule(f) });
+    const n = await (await getDb()).rpc("set_course_schedule", { course_id: courseId, ...readSchedule(f, await myTz()) });
     return `Schedule saved. ${n === 1 ? "1 upcoming class is" : `${n} upcoming classes are`} on the calendar.`;
   });
 }
@@ -158,7 +165,17 @@ export async function cancelSessions(courseId: string, f: FormData) {
     const from = str(f, "from"), to = str(f, "to") || null, cancel = str(f, "mode") !== "restore";
     if (!from) fail("Pick a date", "from");
     if (to && to < from) fail("The end date must be on or after the start date", "to");
-    const n = await (await getDb()).rpc("cancel_sessions", { course_id: courseId, from, to, cancel, note: str(f, "note") || null });
+    const db = await getDb();
+    // The dates are the viewer's own calendar days. The database counts class days in IST, so move each
+    // date to the IST date of that day's class (9:30 PM IST on the 25th is 10 AM Central on the 25th).
+    const tz = await myTz();
+    const [c] = await db.select("courses", { id: courseId });
+    const toIst = (d: string) => {
+      if (!c?.meet_time || tz === COURSE_TZ) return d;
+      const local = utcToZoned(zonedToUtc(utcToZoned(new Date().toISOString(), COURSE_TZ).ymd, c.meet_time.slice(0, 5), COURSE_TZ), tz).hhmm;
+      return utcToZoned(zonedToUtc(d, local, tz), COURSE_TZ).ymd;
+    };
+    const n = await db.rpc("cancel_sessions", { course_id: courseId, from: toIst(from), to: to ? toIst(to) : null, cancel, note: str(f, "note") || null });
     if (!n) return cancel ? "No scheduled classes on those dates." : "No cancelled classes on those dates.";
     return cancel ? `${n === 1 ? "1 class" : `${n} classes`} cancelled. Students see it on Home and Sessions.` : `${n === 1 ? "1 class is" : `${n} classes are`} back on.`;
   });
@@ -184,7 +201,7 @@ export async function saveSession(courseId: string, sessionId: string | null, f:
     if (!topic) fail("Give the session a topic", "topic");
     const date = str(f, "date"), time = str(f, "time");
     if (!date || !time) fail("Pick a date and time", "date");
-    await (await getDb()).rpc("upsert_session", { id: sessionId ?? undefined, course_id: courseId, topic, starts_at: zonedToUtc(date, time, "Asia/Kolkata") });
+    await (await getDb()).rpc("upsert_session", { id: sessionId ?? undefined, course_id: courseId, topic, starts_at: zonedToUtc(date, time, await myTz()) });
     return sessionId ? "Session updated. Students see the change on Home and Sessions." : "Session added";
   });
 }
@@ -317,7 +334,7 @@ export async function removeCourseGrader(courseId: string, graderId: string) {
 }
 export async function saveAssignment(input: {
   id?: string; courseId: string; title: string; instructions: string; dueDate: string; dueTime: string; lateBlock: boolean;
-  types: string[]; graders: string[]; rubric: { label: string; max_points: number }[];
+  types: string[]; graders: string[]; rubric: { label: string; max_points: number }[]; maxMb?: number | null;
 }): Promise<Result> {
   return run(async () => {
     if (!input.title.trim()) fail("Give it a title", "title");
@@ -325,8 +342,10 @@ export async function saveAssignment(input: {
     if (!input.types.length) fail("Pick at least one type, or Any type", "types");
     if (!input.rubric.length || input.rubric.some((r) => !r.label.trim() || !(r.max_points > 0))) fail("Each rubric line needs a name and points", "rubric");
     const id = await (await getDb()).rpc("upsert_assignment", {
-      id: input.id, course_id: input.courseId, title: input.title, instructions: input.instructions, due_at: zonedToUtc(input.dueDate, input.dueTime || "23:59", "Asia/Kolkata"),
+      id: input.id, course_id: input.courseId, title: input.title, instructions: input.instructions, due_at: zonedToUtc(input.dueDate, input.dueTime || "23:59", await myTz()),
       allowed_types: input.types.includes("any") ? [] : input.types, late_policy: input.lateBlock ? "block" : "accept", graders: input.graders, rubric: input.rubric, publish: true,
+      // Only sent when set, so saving still works on a database without migration 0011.
+      ...(input.maxMb ? { max_upload_mb: input.maxMb } : {}),
     });
     return { message: input.id ? "Assignment updated" : "Published. Students have been emailed.", data: id };
   });
@@ -380,6 +399,23 @@ export async function finishUpload(submissionId: string, version: number, sizes:
       fail(`${bad?.name}: ${bad?.note ?? "this file failed a check"}. Your earlier submission is unchanged.`);
     }
     return version > 1 ? "Submission replaced. Your earlier files are kept in its history." : "Submitted. You can replace your files until the due date.";
+  });
+}
+
+/** A student deletes their own submission before the due date; the database function enforces the rules. */
+export async function withdrawSubmission(assignmentId: string): Promise<Result> {
+  return run(async () => {
+    const paths = await (await getDb()).rpc("withdraw_submission", { assignment_id: assignmentId });
+    try {
+      if (isMock()) await removeObjects("submissions", paths);
+      else if (paths.length) {
+        // Students may not delete checked files themselves (Storage policy), so the server does it.
+        const { createAdminClient } = await import("./supabase/admin");
+        const { error } = await createAdminClient().storage.from("submissions").remove(paths);
+        if (error) throw error;
+      }
+    } catch (e) { console.error("withdrawSubmission: files left in storage", assignmentId, e); }
+    return "Submission deleted. You can submit again until the due date.";
   });
 }
 
