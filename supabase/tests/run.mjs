@@ -207,6 +207,8 @@ const removed = await rpc(stu, "withdraw_submission", { assignment_id: own });
 ok(removed.length === 2 && removed.includes(o1.files[0].storage_path) && removed.includes(o2.files[0].storage_path), "deleting returns every version's files to remove");
 ok((await db.query("select count(*)::int n from public.submissions where id = $1", [o1.submission_id])).rows[0].n === 0, "the submission is gone");
 ok((await db.query("select count(*)::int n from public.submissions where assignment_id = $1 and student_id = $2", [own, stu2])).rows[0].n === 1, "another student's submission is untouched");
+const [wl] = (await db.query("select summary, detail, actor_id from public.audit_log where action = 'submissions.withdraw'")).rows;
+ok(wl?.summary.endsWith("deleted their submission for Week 2: Pandas") && wl.detail.endsWith("2 files") && wl.actor_id === stu, "the deletion is in the activity log, with who did it");
 const o3 = await submitOwn(stu, "again.csv");
 ok(o3.version === 1, "a student can submit again after deleting");
 const [oc] = await as(inst, "select id from public.rubric_criteria where assignment_id = $1", [own]);

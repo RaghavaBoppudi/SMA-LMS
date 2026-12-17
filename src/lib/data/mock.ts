@@ -451,6 +451,7 @@ const RPC: { [N in RpcName]: (c: Ctx, a: Rpcs[N]["args"]) => Rpcs[N]["result"] }
     c.S.submission_files = c.S.submission_files.filter((f) => f.submission_id !== sub!.id);
     c.S.grading_holds = c.S.grading_holds.filter((h) => h.submission_id !== sub!.id);
     c.S.submissions = c.S.submissions.filter((s) => s.id !== sub!.id);
+    audit(c, "courses", "submissions.withdraw", `${nameOf(c, c.uid)} deleted their submission for ${x!.title}`, `${c.courseOf(x!.course_id)!.name} · ${paths.length} file${paths.length === 1 ? "" : "s"}`);
     return paths;
   },
   finish_submission(c, a) {

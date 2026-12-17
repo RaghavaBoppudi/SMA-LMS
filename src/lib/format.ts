@@ -164,6 +164,13 @@ export function shiftSlot(days: number[], hhmm: string, from: string, to: string
   return { days: [...out].sort((x, y) => x - y), time };
 }
 
+/** True where clocks change during the year. IST never does, so a weekly class there moves by an hour. */
+export function changesClocks(tz: string) {
+  const y = new Date().getUTCFullYear();
+  const hhmm = (m: number) => utcToZoned(new Date(Date.UTC(y, m, 1, 12)).toISOString(), tz).hhmm;
+  return hhmm(0) !== hhmm(6);
+}
+
 /** A course's weekly slot as someone in `tz` lives it: { days: "Mon–Fri", time: "10:00 AM Central" }. */
 export function localSlot(days: number[], hhmm: string | null, tz: string) {
   if (!days.length || !hhmm) return null;

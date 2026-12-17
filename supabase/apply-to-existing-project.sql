@@ -1660,7 +1660,7 @@ grant execute on function public.delete_assignment(uuid) to authenticated;
 --    remove from Storage. Students still have no direct write access to any
 --    table (0001 grants select only), and the Storage policy from 0003 still
 --    refuses a student deleting a checked file, so this function is the one way
---    a submission can be deleted by a student.
+--    a submission can be deleted by a student. Each one is in the activity log.
 -- 2. begin_submission: replacing files is refused once the due date has passed
 --    (a first, late submission is still allowed where late work is accepted).
 --    The size limit comes from the assignment, falling back to the portal
@@ -1720,6 +1720,8 @@ begin
   perform private.need(not exists (select 1 from public.grades where submission_id = s.id), 'It’s already being graded, so it can’t be deleted.');
   select coalesce(array_agg(storage_path), '{}') into v_paths from public.submission_files where submission_id = s.id and deleted_at is null;
   delete from public.submissions where id = s.id; -- files, holds and grades go with it (on delete cascade)
+  perform private.audit('courses', 'submissions.withdraw', private.name_of(auth.uid()) || ' deleted their submission for ' || a.title,
+    (select name from public.courses where id = a.course_id) || ' · ' || cardinality(v_paths) || ' file' || case when cardinality(v_paths) = 1 then '' else 's' end);
   return v_paths;
 end $$;
 
