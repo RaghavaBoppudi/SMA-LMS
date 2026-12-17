@@ -27,3 +27,8 @@ a.row,a.ni,.tabs a,.seg a,.tabbar a,.chip{color:inherit}
 @keyframes pl{to{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.pageload i{animation:none}}
 .tabs a:has(.lb[data-on]){color:var(--ink);border-bottom-color:var(--ink3)}
+/* course tabs: the header and tabs stay, the section below turns into the placeholder until the new one is ready */
+.lb{display:none}
+.tabload{display:none}
+.wrapc:has(.tabs .lb[data-on],.tile .lb[data-on]) .tabload{display:flex}
+.wrapc:has(.tabs .lb[data-on],.tile .lb[data-on]) .tabload~.tabbody{display:none}

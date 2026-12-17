@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Hd } from "@/components/PageHeader";
 import { notFound, redirect } from "next/navigation";
 import { courseBadges, courseFor, getViewer } from "@/lib/queries";
-import { ActBtn, LinkBusy, MarkSeen } from "@/components/client";
+import { ActBtn, MarkSeen } from "@/components/client";
+import { LinkBusy } from "@/components/LinkBusy";
 import { Banner, Empty } from "@/components/ui";
+import { TabLoading } from "@/components/PageLoading";
 import { requestEnrollment, withdrawRequest } from "@/lib/actions";
 import { fmtRange, courseWhen } from "@/lib/format";
 import * as T from "@/components/views/course-tabs";
@@ -63,7 +65,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       {adminView && <Banner n>You’re viewing {c.instructor}’s course as an admin. Changes are recorded in the activity log.</Banner>}
       {c.status === "closed" && <Banner n icon="lock">This course is closed and read-only.{c.files_expire_on ? ` Uploaded files are deleted after ${c.files_expire_on}.` : ""}</Banner>}
       {seenable && <MarkSeen courseId={c.id} sections={[tab as "assignments" | "files" | "announcements" | "grades" | "sessions"]} />}
-      {body}
+      <TabLoading />
+      <div className="tabbody">{body}</div>
     </div>
   );
 }
