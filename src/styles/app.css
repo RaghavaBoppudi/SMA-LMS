@@ -34,3 +34,8 @@ a.row,a.ni,.tabs a,.seg a,.tabbar a,.chip{color:inherit}
 .crumbs a{color:var(--ink2)}
 .crumbs b{color:var(--ink);font-weight:500}
 .crumbs .f7-icons{font-size:12px;color:var(--ink3)}
+/* course tabs: the header and tabs stay, the section below turns into the placeholder until the new one is ready */
+.lb{display:none}
+.tabload{display:none}
+.wrapc:has(.tabs .lb[data-on],.tile .lb[data-on]) .tabload{display:flex}
+.wrapc:has(.tabs .lb[data-on],.tile .lb[data-on]) .tabload~.tabbody{display:none}

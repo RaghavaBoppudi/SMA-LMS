@@ -302,7 +302,7 @@ function ScheduleForm({ course: c, row, tz }: { course: CourseCard; row: React.R
   const guess = shiftSlot(ist.days, ist.time, COURSE_TZ, tz);
   return (
     <SheetForm trigger={{ label: "Edit" }} row={row} title="Weekly schedule" ok="Save schedule" action={A.setCourseSchedule.bind(null, c.id)}>
-      <ScheduleFields days={guess.days} time={guess.time} duration={c.meet_duration_min} zone={tzLabel(tz)} />
+      <ScheduleFields days={guess.days} time={guess.time} duration={c.meet_duration_min} tz={tz} />
       <small className="note" style={{ margin: 0 }}>{fmtLongDate(c.starts_on)} to {fmtLongDate(c.ends_on)}</small>
     </SheetForm>
   );

@@ -4,6 +4,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { initials, tagColor } from "@/lib/format";
+import { LinkBusy } from "@/components/LinkBusy";
 
 export const I = ({ n, style }: { n: string; style?: React.CSSProperties }) => (
   <i className="f7-icons" aria-hidden="true" style={style}>{n}</i>
@@ -133,6 +134,7 @@ export function Tile({ href, t, v, s, ic, badge, tone = "" }: { href: string; t:
       </span>
       {v != null && <span className="tl-v">{v}</span>}
       {s ? <span className="tl-s">{s}</span> : null}
+      <LinkBusy />
     </Link>
   );
 }

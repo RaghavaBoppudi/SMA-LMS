@@ -3,8 +3,8 @@ import { createCourse, messageStudent } from "@/lib/actions";
 import { domains, getViewer } from "@/lib/queries";
 import { InfoSheet, JoinGate, SessionWhen, SheetForm, ZoomLink } from "@/components/client";
 import { getSettings } from "@/lib/queries";
-import { BtnLink, Fl, I } from "@/components/ui";
-import { COURSE_TZ, shiftSlot, firstName, fmtDay, fmtDue, fmtTime, fmtWhen, startsLabel, tzLabel, WEEKDAYS } from "@/lib/format";
+import { Banner, BtnLink, Fl, I } from "@/components/ui";
+import { changesClocks, COURSE_TZ, shiftSlot, firstName, fmtDay, fmtDue, fmtTime, fmtWhen, startsLabel, tzLabel, WEEKDAYS } from "@/lib/format";
 import type { Assignment, Session } from "@/lib/data/types";
 
 /** Join / Start session: a sheet explaining Zoom sign-in, with the meeting link. */
@@ -89,8 +89,9 @@ export function DueCard({ a, course, tz }: { a: Assignment; course: string; tz: 
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Weekly class schedule: weekday chips, start time and length, in the viewer's zone (`zone` is its label). */
-export function ScheduleFields({ days, time, duration, zone }: { days: number[]; time: string; duration: number; zone: string }) {
+/** Weekly class schedule: weekday chips, start time and length, in the viewer's zone (`tz`). */
+export function ScheduleFields({ days, time, duration, tz }: { days: number[]; time: string; duration: number; tz: string }) {
+  const zone = tzLabel(tz);
   return (
     <>
       <Fl label="Class days" name="days">
@@ -109,6 +110,7 @@ export function ScheduleFields({ days, time, duration, zone }: { days: number[];
           </select>
         </Fl>
       </div>
+      {changesClocks(tz) && <Banner>Classes keep a fixed India time. When clocks change in your time zone, they move by one hour for you. After each change, open Weekly schedule and save the time you want again.</Banner>}
     </>
   );
 }
@@ -129,7 +131,7 @@ export async function NewCourseButton({ cls = "p" }: { cls?: string }) {
         <Fl label="Starts"><input className="inp" type="date" name="starts_on" defaultValue={ymd(start)} /></Fl>
         <Fl label="Ends" name="ends_on"><input className="inp" type="date" name="ends_on" defaultValue={ymd(end)} /></Fl>
       </div>
-      <ScheduleFields days={slot.days} time={slot.time} duration={90} zone={tzLabel(tz)} />
+      <ScheduleFields days={slot.days} time={slot.time} duration={90} tz={tz} />
       <Fl label="Seats" name="seats"><input className="inp" name="seats" inputMode="numeric" defaultValue="40" /></Fl>
       <Fl label={<>Description <span style={{ fontWeight: 400 }}>(shown to students)</span></>}><textarea className="inp" name="description" placeholder="One or two sentences on what they’ll learn." /></Fl>
       <Fl label="Open for enrollment">
